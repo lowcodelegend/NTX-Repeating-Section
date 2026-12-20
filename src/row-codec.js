@@ -8,10 +8,11 @@ class RowCodec {
        ("fields" in cfg&&!object(cfg.fields)))throw Error("Expected a row schema with min, max, fields or summaries.");
     this.summaries=cfg.summaries??[];
     if(!Array.isArray(this.summaries)||this.summaries.length>32)throw Error("Expected up to 32 summaries.");
-    this.min=cfg.min??1;this.max=cfg.max??80;this.mapping=cfg.fields??{};
-    if(!Number.isInteger(this.min)||!Number.isInteger(this.max)||this.min<0||this.max<1||this.max>80||this.min>this.max)
-      throw Error("Use whole row limits between 0 and 80, with a positive maximum.");
-    if(raw.length>63000)throw Error("Repeating section exceeds 63,000 characters.");
+    this.min=cfg.min??1;this.max=cfg.max??Infinity;this.mapping=cfg.fields??{};
+    if(!Number.isSafeInteger(this.min)||this.min<0||
+       (cfg.max!=null&&!Number.isSafeInteger(this.max))||this.max<1||this.min>this.max)
+      throw Error("Use a whole minimum of zero or more. Leave the maximum blank or enter a positive whole number at least as large as the minimum.");
+
     if(/<!DOCTYPE|<!ENTITY/i.test(raw))throw Error("Unsupported XML");
     this.doc=new DOMParser().parseFromString(raw||"<RepeaterData><Version/><Items/></RepeaterData>","application/xml");
     const root=this.doc.documentElement;
@@ -288,7 +289,7 @@ class RowCodec {
       output.append(item);
     }
     const xml='<?xml version="1.0" encoding="utf-8"?>'+new XMLSerializer().serializeToString(root);
-    if(xml.length>63000)throw Error("Repeating section exceeds 63,000 characters.");
+
     this.totals=totals;
     return xml;
   }

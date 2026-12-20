@@ -52,7 +52,7 @@ test("mapped XML keeps metadata attached when rows move and adds typed elements"
  assert.equal(mapped(c.serialize([])).items.children.length,0);
 });
 test("reject unknown editors, duplicate and invalid keys, unsupported types and invalid limits",()=>{
- for(const cfg of [{min:3,max:2},{max:81},{max:0},{min:1.5},{fields:{Missing:"X"}},{fields:{Job:"Time_spent"}},{fields:{Job:"bad key"}},{fields:{Job:{key:"Task",type:"System.DateTime"}}}])
+ for(const cfg of [{min:3,max:2},{max:1.5},{max:0},{min:1.5},{fields:{Missing:"X"}},{fields:{Job:"Time_spent"}},{fields:{Job:"bad key"}},{fields:{Job:{key:"Task",type:"System.DateTime"}}}])
    assert.throws(()=>mapped("",cfg));
 });
 test("automatic names, type inheritance, schema mismatch and row limit",()=>{
@@ -63,11 +63,24 @@ test("automatic names, type inheritance, schema mismatch and row limit",()=>{
    assert.throws(()=>mapped(bad,{}));
  assert.throws(()=>mapped(raw.replace("</Items>","<Item><Time_spent/><Job/></Item></Items>"),{max:1}));
 });
+test("large sections round trip without implicit row or XML limits",()=>{
+ const c=mapped("",{}),text="x".repeat(700);
+ c.read=f=>f.value;
+ const rows=Array.from({length:101},(_,i)=>mockRow(c.add(),String(i),text+i));
+ const xml=c.serialize(rows);
+ assert.ok(xml.length>63000);
+ for(const cfg of [{},{max:101},{min:100}]){
+   const copy=mapped(xml,cfg);
+   assert.equal(copy.items.children.length,101);
+   assert.equal(copy.items.lastElementChild.querySelector("Job").textContent,text+"100");
+ }
+ assert.throws(()=>mapped(xml,{max:100}),/too many rows/);
+});
 test("invalid values leave the source document unchanged",()=>{
  const c=mapped(),item=c.add();
  c.read=f=>f.value;
  for(const value of ["2147483648","1.1","three"])assert.throws(()=>c.serialize([mockRow(item,value,"x")]));
- assert.throws(()=>c.serialize([mockRow(item,"1","a".repeat(63000))]));
+
  assert.equal(item.textContent,"");
 });
 
@@ -99,7 +112,7 @@ test("multiply the unrounded rate then round each extended amount to cents",()=>
 
 test("strict input and mapping checks reject ambiguous XML and invalid limits",()=>{
  const text="<RepeaterData><Items><Item><Time_spent/><Job/></Item></Items></RepeaterData>";
- for(const xml of [text.replace("<Items>",'<Items xmlns="urn:unexpected">'),text.replace("<Item>",'<Item xmlns="urn:unexpected">'),text+" ".repeat(63001),"<!DOCTYPE RepeaterData>"+text])
+ for(const xml of [text.replace("<Items>",'<Items xmlns="urn:unexpected">'),text.replace("<Item>",'<Item xmlns="urn:unexpected">'),"<!DOCTYPE RepeaterData>"+text])
    assert.throws(()=>mapped(xml,{}));
  for(const spec of [{required:"false"},{scale:-1},{min:10,max:1},{enabledWhen:{field:"Ghost",equals:"Yes"}}])
    assert.throws(()=>mapped("",{fields:{Job:{key:"Job",...spec}}}));
@@ -202,14 +215,15 @@ test("Designer stages settings, infers numeric fields and refuses stale writes",
  const click=text=>Array.from(root.querySelectorAll("button")).find(b=>b.textContent===text).click();
  const max=value=>{const el=root.querySelectorAll("input")[1];el.value=value;el.dispatchEvent(new Event("input"))};
  start();max(9);click("Cancel");assert.equal(values.RowSchema,"");
- start();max(81);click("Apply changes");assert.ok(root.querySelector(".error").textContent);
- max(8);click("Use K2 types for 1 unmapped field");root.querySelector("input[type=checkbox]").click();
+ start();max(0);click("Apply changes");assert.ok(root.querySelector(".error").textContent);
+ max(180);click("Use K2 types for 1 unmapped field");root.querySelector("input[type=checkbox]").click();
  click("Apply changes");assert.equal(root.querySelector("dialog"),null);
  assert.equal(JSON.parse(values.RowSchema).fields.Units.type,"System.Int32");
- assert.equal(JSON.parse(values.RowSchema).max,8);assert.equal(values.SaveButtons,"Save");
+ assert.equal(JSON.parse(values.RowSchema).max,180);assert.equal(values.SaveButtons,"Save");
  assert.equal(displayed,values.RowSchema);assert.equal(marker._saveButtons,"Save");
- start();assert.equal(root.querySelectorAll("input")[1].value,"8");
+ start();assert.equal(root.querySelectorAll("input")[1].value,"180");
  assert.ok(root.querySelector("input[type=checkbox]").checked);
- max(6);values.SaveButtons="Changed";click("Apply changes");
- assert.match(root.querySelector(".error").textContent,/refresh/);assert.equal(JSON.parse(values.RowSchema).max,8);
+ max("");click("Apply changes");assert.equal(Object.hasOwn(JSON.parse(values.RowSchema),"max"),false);
+ start();max(6);values.SaveButtons="Changed";click("Apply changes");
+ assert.match(root.querySelector(".error").textContent,/refresh/);assert.equal(Object.hasOwn(JSON.parse(values.RowSchema),"max"),false);
 });

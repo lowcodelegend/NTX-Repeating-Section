@@ -172,8 +172,8 @@ function openSettings(marker,wrapper,view,{controls,outputs,buttons}){
     node(main,"h2","Section");
     const limits=group("Row limits");
     edit(limits,draft,"min","Minimum rows",{...whole,placeholder:"1"});
-    edit(limits,draft,"max","Maximum rows",{...whole,placeholder:"80"});
-    node(main,"p","Use 0 to allow an empty section. The maximum is 80 rows.");
+    edit(limits,draft,"max","Maximum rows",{...whole,placeholder:"No limit"});
+    node(main,"p","Set the minimum to 0 to allow an empty section. Leave the maximum blank for no row limit.");
     const unmapped=controls.filter(c=>c.kind!=="DataLabel"&&!Object.hasOwn(fields,c.name));
     if(unmapped.length){
       const g=group("Automatic fields","stack");

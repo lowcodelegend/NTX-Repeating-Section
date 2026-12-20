@@ -117,7 +117,7 @@
           let hint=text;
           try{
             const config=JSON.parse(this.RowSchema||"{}");
-            if(fields&&after.length===1)hint=fields+(fields===1?" control":" controls")+"  ·  "+(config.min??1)+"–"+(config.max??80)+" rows"+(config.summaries?.length?"  ·  "+config.summaries.length+(config.summaries.length===1?" total":" totals"):"");
+            if(fields&&after.length===1)hint=fields+(fields===1?" control":" controls")+"  ·  "+(config.max==null?(config.min??1)+"+ rows":(config.min??1)+"–"+config.max+" rows")+(config.summaries?.length?"  ·  "+config.summaries.length+(config.summaries.length===1?" total":" totals"):"");
           }catch{hint="Check Row schema"}
           if(status.textContent!==hint)status.textContent=hint;
           this._header.classList.toggle("empty",!table);

@@ -50,7 +50,7 @@ function mount(marker,codec,notify,layout=null) {
       if(e.hasAttribute(k)&&!(k==="SourceID"&&attr(e,"SourceType")==="Value"&&attr(e,k)==="sources"))check(ids.has(attr(e,k)),"Rule refers outside this row.");
   }
   codec?.configure(controls);
-  const min=codec?.min??1,max=codec?.max??80;
+  const min=codec?.min??1,max=codec?.max??Infinity;
   const host=document.createElement("div");
   host.className="rsx-native-rows";
   host.style.width="100%";
