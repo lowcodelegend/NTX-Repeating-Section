@@ -1,0 +1,4 @@
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+<g fill="none" stroke="#215b91" stroke-width="1.7" stroke-linejoin="round"><rect x="2" y="3" width="20" height="7" rx="2"/><path d="M12 21H4q-2 0-2-2v-3q0-2 2-2h8M8 3v7m0 4v7"/></g>
+<path stroke="#16816d" stroke-width="2" d="M18 13v9m-4.5-4.5h9"/></svg>

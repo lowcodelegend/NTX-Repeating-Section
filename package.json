@@ -1,0 +1,16 @@
+{
+  "name": "ntx-repeating-section",
+  "version": "1.0.0-rc.6",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node build.cjs",
+    "test": "node build.cjs && node --test tests/rows.test.cjs"
+  },
+  "devDependencies": {
+    "jsdom": "26.1.0"
+  }
+}

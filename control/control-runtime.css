@@ -1,0 +1,3 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+:host{display:block;height:auto!important;min-height:0!important;color:#173452;font:600 16px/1.5 "Segoe UI",sans-serif}
+:host [role=alert]{color:#a32124;overflow-wrap:anywhere}

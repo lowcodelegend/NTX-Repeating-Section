@@ -1,0 +1,61 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+:host {display:block;box-sizing:border-box;width:100%;min-height:42px;font:13px/1.35 "Segoe UI",sans-serif;color:#113e63}
+:host header {display:flex;flex-wrap:wrap;align-items:center;gap:7px 12px;min-height:42px;box-sizing:border-box;padding:8px 12px;background:#e7f3fe;border:2px solid #2773b8;border-bottom:0;border-radius:8px 8px 0 0}
+:host strong {font-weight:600;font-size:15px}
+:host span {letter-spacing:.08em;font-size:10px;text-transform:uppercase;font-weight:700;color:#226097}
+:host small {margin-left:auto;font-size:12px;color:#305c80}
+:host header.empty {border:2px dashed #2773b8;border-radius:8px;min-height:62px}
+:host header.warning small {color:#8a3615;font-weight:600}
+/* K2 also loads this sheet into the document. Only join a marker to its own adjacent layout. */
+.editor-cell > .controlwrapper[controltype="rsx-table-rows"] > .resizewrapper {height:auto!important;min-height:42px}
+.editor-cell > .controlwrapper[controltype="rsx-table-rows"] + .controlwrapper[controltype="Table"] > .resizewrapper {
+  box-sizing:border-box;padding:4px 10px 10px;background:#e7f3fe;border:2px solid #2773b8;border-top:none;border-radius:0 0 8px 8px
+}
+.editor-cell > .controlwrapper[controltype="rsx-table-rows"] + .controlwrapper[controltype="Table"] > .resizewrapper > .editor-table {
+  background-color:white;box-sizing:border-box
+}
+@media (forced-colors:active){
+  :host header {border-color:CanvasText}
+}
+
+
+:host .configure {position:relative;z-index:2;border:1px solid #2369a7;border-radius:5px;padding:5px 11px;color:#154b7d;background:white;font:600 13px "Segoe UI",sans-serif;cursor:pointer}
+:host .configure:hover {background:#124e85;color:white}
+:host .settings {box-sizing:border-box;width:min(830px,94vw);height:min(650px,90vh);border:1px solid #bdcddb;border-radius:12px;padding:0;background:white;color:#18334d;box-shadow:0 18px 80px #0d29424d;font:14px/1.4 "Segoe UI",sans-serif;letter-spacing:normal;text-align:left}
+:host .settings[open] {display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+:host .settings::backdrop {background:#0a203f66}
+:host .settings * {box-sizing:border-box}
+:host .settings .bar,:host .settings footer {padding:16px 22px;border-bottom:1px solid #dae3eb;display:flex;align-items:center;gap:12px}
+:host .settings h2 {font:600 20px/1.35 "Segoe UI",sans-serif;margin:0;overflow-wrap:anywhere}
+:host .settings h3 {margin:20px 0 9px;font:600 13px/1.4 "Segoe UI",sans-serif;color:#294969}
+:host .settings .body {display:grid;grid-template-columns:210px minmax(0,1fr);min-height:0}
+:host .settings nav {padding:16px 12px;background:#f3f7fb;border-right:1px solid #d9e4ed;overflow:auto}
+:host .settings section {overflow:auto;padding:20px 24px}
+:host .settings nav h3 {color:#536e86;letter-spacing:.09em;text-transform:uppercase;font-size:11px;padding:0 10px}
+:host .settings p,:host .settings .subtle {font:13px/1.5 "Segoe UI",sans-serif;color:#506982;margin:7px 0}
+:host .settings .subtle {margin-left:auto;overflow-wrap:anywhere}
+:host .settings button {font:600 14px "Segoe UI",sans-serif;border-radius:5px;border:1px solid #b4c6d7;background:white;color:#164d7b;cursor:pointer;padding:8px 14px}
+:host .settings .primary {color:white;background:#155f9c;border-color:#155f9c}
+:host .settings nav button,:host .settings .link {color:#284c6b;font-weight:500;text-align:left;width:100%;padding:8px 10px;background:transparent;border:0;overflow-wrap:anywhere}
+:host .settings .link {color:#125f9c;font-weight:600}
+:host .settings section .link {width:auto;margin:18px 0 0}
+:host .settings button:hover,:host .settings nav [aria-current] {background:#dcecfb;color:#0c5088}
+:host .settings nav [aria-current] {font-weight:600}
+:host .settings .grid,:host .settings .checks,:host .settings .three,:host .settings .rule {display:grid;gap:12px 16px;grid-template-columns:repeat(2,minmax(0,1fr))}
+:host .settings .three,:host .settings .rule {grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:12px}
+:host .settings label {display:block;min-width:0}
+:host .settings b {display:block;font-weight:500;font-size:13px;overflow-wrap:anywhere}
+:host .settings input,:host .settings select {width:100%;font:14px "Segoe UI",sans-serif;color:#173753;background:white;border:1px solid #aac0d1;border-radius:5px;padding:7px 8px;margin-top:5px;height:36px}
+:host .settings label.check {display:flex;align-items:center;gap:8px;min-height:30px;cursor:pointer}
+:host .settings input[type=checkbox] {width:16px;height:16px;accent-color:#155f9c;margin:0;padding:0;flex-shrink:0}
+:host .settings :focus-visible,:host .configure:focus-visible {outline:2px solid #1b74c6;outline-offset:2px}
+:host .settings footer {border-top:1px solid #dae3eb;border-bottom:none}
+:host .settings footer button {white-space:nowrap}
+:host .settings .error {margin-right:auto;overflow-wrap:anywhere;color:#ab2723;font-size:13px}
+@media(max-width:680px){
+ :host .settings .body {grid-template-columns:140px minmax(0,1fr)}
+ :host .settings section {padding:12px}
+ :host .settings .grid,:host .settings .checks,:host .settings .three,:host .settings .rule {grid-template-columns:1fr}
+ :host .settings footer {flex-wrap:wrap}
+ :host .settings .error {width:100%}
+}

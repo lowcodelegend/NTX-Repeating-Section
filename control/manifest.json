@@ -1,0 +1,74 @@
+{
+  "displayName": "NTX Repeating Section",
+  "tagName": "rsx-table-rows",
+  "description": "Repeat native K2 controls with a Table layout and typed RepeaterData XML.",
+  "icon": "control-icon.svg",
+  "designtimeScriptFileNames": [
+    "control-designtime.js"
+  ],
+  "runtimeScriptFileNames": [
+    "control-runtime.js"
+  ],
+  "designtimeStyleFileNames": [
+    "control-designtime.css"
+  ],
+  "runtimeStyleFileNames": [
+    "control-runtime.css"
+  ],
+  "datatypes": [
+    "Text",
+    "Memo"
+  ],
+  "valuePropertyID": "Value",
+  "supports": [
+    "Value",
+    "Width",
+    "IsVisible",
+    "IsEnabled",
+    "IsReadOnly",
+    "TabIndex"
+  ],
+  "events": [
+    {
+      "id": "Changed",
+      "displayname": "Changed"
+    }
+  ],
+  "properties": [
+    {
+      "id": "Value",
+      "friendlyname": "Value",
+      "type": "string",
+      "initialvalue": "",
+      "changesdisplay": true
+    },
+    {
+      "id": "Width",
+      "friendlyname": "Width",
+      "type": "string",
+      "initialvalue": "100%",
+      "changesdisplay": true
+    },
+    {
+      "id": "IsReadOnly",
+      "friendlyname": "Read only",
+      "type": "bool",
+      "initialvalue": false,
+      "changesdisplay": true
+    },
+    {
+      "id": "RowSchema",
+      "friendlyname": "Row schema",
+      "type": "string",
+      "initialvalue": "",
+      "changesdisplay": true
+    },
+    {
+      "id": "SaveButtons",
+      "friendlyname": "Save buttons (same view)",
+      "type": "string",
+      "initialvalue": "",
+      "changesdisplay": true
+    }
+  ]
+}
