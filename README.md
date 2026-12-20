@@ -26,4 +26,16 @@ If you're migrating a Nintex SharePoint Form the [LowCodeLegend AI K2 skill](htt
 | Unsupported rules | Running custom JavaScript, calling external services or freely referencing other rows from a repeating section rule. |
 | Still to verify | Multiple sections on one View, keyboard-only use, other browsers and regional formats, and compatibility across K2 upgrades. |
 
+## Checking compatibility after a K2 upgrade
+
+Run [K2ReleaseCompatibilityTest.ps1](K2ReleaseCompatibilityTest.ps1) before and after upgrading, using the same test record with at least one valid row. It checks that the control loads and the rows pass validation. It doesn't save the record.
+
+With Node.js 22 or later installed, sign in to K2 in a separate Edge test profile started with remote debugging on localhost port 9342. In PowerShell, replace the example address with your test form link.
+
+```powershell
+.\K2ReleaseCompatibilityTest.ps1 -FormUrl 'https://k2.example.com/Runtime/Runtime/Form/Timesheet/?item=1'
+```
+
+The RC6 download still limits sections to 80 rows and 63,000 XML characters. The latest source removes both defaults. Your storage field and any maximum you set still apply.
+
 Licensed under [GPL version 3 only](LICENSE).
