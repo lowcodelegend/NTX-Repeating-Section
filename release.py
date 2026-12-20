@@ -25,7 +25,7 @@ for key in ['runtimeScriptFileNames', 'runtimeStyleFileNames', 'designtimeScript
 if names != {p.name for p in control.iterdir()} or len(names) != 6:
     raise ValueError('Unexpected or missing runtime file')
 files = [control / name for name in names]
-source = files + [root / p for p in ('build.cjs','package.json','README.md','LICENSE','release.py','tests/rows.test.cjs')]
+source = files + [root / p for p in ('build.cjs','package.json','README.md','LICENSE','release.py','K2ReleaseCompatibilityTest.ps1','tests/rows.test.cjs')]
 source.extend((root / 'src').glob('*.js'))
 for path in source:
     if path.suffix in {'.js', '.cjs', '.py', '.css', '.svg'} and 'SPDX-License-Identifier: GPL-3.0-only' not in path.read_text(encoding='utf8').splitlines()[0]:
