@@ -2,20 +2,20 @@
 
 This control adds Nintex Forms for SharePoint style repeating sections to K2. No need to create relational data models for master-detail scenarios.
 
-**Version 1.0.0-rc.11** · [Published releases and downloads](https://github.com/lowcodelegend/NTX-Repeating-Section/releases) · [Compatibility matrix](#compatibility-matrix)
+**Version 1.0.0-rc.12** · [Published releases and downloads](https://github.com/lowcodelegend/NTX-Repeating-Section/releases) · [Compatibility matrix](#compatibility-matrix)
 
 ## Get started
 
-1. For this release candidate, upload `NTX-Repeating-Section-1.0.0-rc.11.zip` in **K2 Management → Custom Controls**. If you have the distribution ZIP, extract the control ZIP first.
+1. For this release candidate, upload `NTX-Repeating-Section-1.0.0-rc.12.zip` in **K2 Management → Custom Controls**. If you have the distribution ZIP, extract the control ZIP first.
 2. In an Item View, select the field that will hold the rows and choose **Change Control → NTX Repeating Section**. Use a long text field with enough room for all the rows.
 3. Add a **Table** inside the section. Drag in the controls for one row, such as Date, Description and Amount. Give each one a unique name.
 4. Click **Configure** to set row limits, required fields, totals and which save buttons should check the rows. Choose **Apply changes**, then save the View.
 
 If you're migrating a Nintex form for SharePoint, the [LowCodeLegend AI K2 skill](https://github.com/lowcodelegend/Nintex-K2-Skill) can help you rebuild a Nintex form in K2 SmartForms and use this control for its repeating sections. Give it the original form definition and a sample item.
 
-### Data Label totals in the working tree
+## Data Label totals in RC12
 
-This change is pending live K2 testing and is not included in RC11. In **Configure**, select a Data Label and choose **Customize field → Stored type → Number**. Use two decimal places for currency. Under **Add total**, select the label in **Sum these fields**. You can set this up before the calculation exists.
+In **Configure**, select a Data Label and choose **Customize field → Stored type → Number**. Use two decimal places for currency. Under **Add total**, select the label in **Sum these fields**. You can set this up before the calculation exists.
 
 To calculate each row, select the label again, enable **Calculate this field** and enter `[Qty] * [Unit]`. You can also supply the value through a supported row transfer. For older XML that lacks the new field, select **Allow older rows without this field**. Unmapped labels stay display only.
 
@@ -60,7 +60,7 @@ Keep the generated rules and use String for the row lookup IDs in **Configure**.
 
 ## Compatibility matrix
 
-This comparison covers **Nintex Forms for SharePoint** and **NTX Repeating Section 1.0.0-rc.11**. Earlier candidates support fewer features. Supported means the specified use is available. Partial means there are restrictions. Requires migration means you need to rebuild the behaviour in K2. A K2 rule or storage service is required where indicated.
+This comparison covers **Nintex Forms for SharePoint** and **NTX Repeating Section 1.0.0-rc.12**. Earlier candidates support fewer features. Supported means the specified use is available. Partial means there are restrictions. Requires migration means you need to rebuild the behaviour in K2. A K2 rule or storage service is required where indicated.
 
 We tested RC11 in private Edge sessions on **K2 5.1022.26349.2**. The demo was upgraded from 1.0.0-rc.6 using the existing control registration. We created a two-row item through K2, edited it in Nintex, then updated it again in K2. Both forms reopened the nested tasks, two people and two different lookup IDs with the same name. Both files stayed on the right rows. A separate expense claim kept all nine fields in each of three rows. RC11 reopened both records for comparison. A clean installation and other K2 builds still need testing.
 
@@ -81,8 +81,8 @@ We tested RC11 in private Edge sessions on **K2 5.1022.26349.2**. The demo was u
 | Cascading dropdowns | Supported | Three levels, sibling lists and a shared parent in the same View. A row dropdown can also filter a Multi-Select. |
 | Multi-select lookup | Supported | Multi-Select with a direct SmartObject list and unique IDs. It can be the last step in a cascade. |
 | People picker | Supported | Picker with SharePoint login names. Turn off Save as XML. For several people, enable Allow Multiple and use a semicolon delimiter. |
-| Calculated value | Supported | Use a formula in a Text Box or a native multiplication expression in a Data Label |
-| Label | Supported | Label or Data Label |
+| Calculated value | Supported | Use a section formula in a Text Box or Data Label. Data Labels also support native multiplication |
+| Label | Supported | Label or Data Label. Map a numeric Data Label to include it in totals |
 | Image | Supported | Static Picture from the row template, including its alternative text |
 | Hyperlink | Partial | Use a read-only K2 Hyperlink in the Table with fixed text and a fixed HTTP or HTTPS address. |
 | Rich text | Partial | Basic formatting and lists in K2. Choose plain text for a [shared Nintex multiline field](https://help.nintex.com/en-US/nintex2019/5.1.1/sp2019/Forms/Controls/Controls.RepeatingSection.htm). |
