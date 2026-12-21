@@ -515,7 +515,7 @@ test("a silent change of a shared lookup blocks stale child values at save time"
 // Designer settings and XML value contracts. These use isolated XML and no K2 server.
 const tools=new Function("DOMParser","XMLSerializer","document",
   ["xml-values","expressions","extended-editors","row-content","methods"].map(n=>read("../src/"+n+".js")).join("\n")+
-  ";return {iso,nfDate,checkedText,choiceParts,listCollection,listValue,encode,decode,pickerSelection,pickerPanel,fileNames,richFragment,parseFormula,formulaReader,formulaText,Amount,rowMethods,singleMethod}")(DOMParser,XMLSerializer,new JSDOM("").window.document);
+  ";return {iso,nfDate,checkedText,choiceParts,listCollection,listValue,encode,decode,pickerSelection,pickerPanel,pickerSearchFields,fileNames,richFragment,parseFormula,formulaReader,formulaText,Amount,rowMethods,singleMethod}")(DOMParser,XMLSerializer,new JSDOM("").window.document);
 
 test("preserve wall-clock time and reject impossible or lossy dates",()=>{
  const {iso,nfDate}=tools;
@@ -961,6 +961,21 @@ test("SharePoint provider reads directly through scoped K2 actions without mutat
 });
 
 
+test("Picker rows inherit independent filters and skip SharePoint input parameters",()=>{
+ const fields=["LoginName","Email","Title","UserIds","groupTitle","groupID"];
+ const source={_getFilterPropertyArray:()=>fields,_smartObjectMethod:"GetUsers",_identifier:"LoginName",
+  _filterProperty:'<FilterProps AllSelected="true"/>',
+  _display:'<Template><Item SourceType="ObjectProperty" SourceID="Title"/></Template>'};
+ const first=tools.pickerSearchFields(source);
+ assert.deepEqual(first,fields.slice(0,3));
+ first.pop();
+ assert.equal(tools.pickerSearchFields(source).length,3);
+ const other=tools.pickerSearchFields({...source,_smartObjectMethod:"List"});
+ assert.deepEqual(other,fields);
+ assert.notEqual(other,fields);
+ const explicit={...source,_filterProperty:'<FilterProps><Item Id="Alias"/></FilterProps>',_getFilterPropertyArray:()=>["Alias"]};
+ assert.deepEqual(tools.pickerSearchFields(explicit),["Alias"]);
+});
 test("every Picker gets independent search controls, labels and icons",()=>{
  const {document}=new JSDOM(`<div id="rtSearchConfig_secondPage_original_Primary_pickerSearch">
    <div id="rtSearchConfig_secondPageInternal_original" data-searchokbutton="OK" data-searchcancelbutton="Cancel"></div>

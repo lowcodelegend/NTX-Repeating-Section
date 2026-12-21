@@ -282,6 +282,17 @@ function pickerPanel(template,original,id){
   }
   return panel;
 }
+function pickerSearchFields(source){
+  const xml=value=>new DOMParser().parseFromString(value||"<empty/>","application/xml");
+  const fields=source._getFilterPropertyArray();
+  if(source._smartObjectMethod!=="GetUsers"||source._identifier!=="LoginName"||
+     xml(source._filterProperty).querySelector("FilterProps Item[Id]"))return fields.slice();
+  // SharePoint's All fields can include input-only properties that the list method cannot filter.
+  const names=new Set([source._identifier,"Email"]);
+  for(const item of xml(source._display).querySelectorAll('Item[SourceType="ObjectProperty"]'))
+    names.add(item.getAttribute("SourceID"));
+  return fields.filter(name=>names.has(name));
+}
 function attachPicker(c,f,notify){
   const source=c.source,options={};
   const multiple=!!source._allowMultipleSelections;
@@ -290,11 +301,15 @@ function attachPicker(c,f,notify){
   for(const key of ["__serverType","_allowMultipleSelections","_dataSourceType","_display","_filterProperty","_identifier","_smartObject","_smartObjectMethod","_delimiter","_maxRows","_searchLimit","_pageSize"])
     if(source[key]!=null)options[key]=source[key];
   const id=f.def.getAttribute("ID"),el=f.el;
+  // K2 expands “all fields” using the template ID in the View definition.
+  // Generated row IDs have no matching field metadata.
+  const searchFields=pickerSearchFields(source);
   const panel=pickerPanel(source._searchPopup?.[0],c.id,id);
   document.body.append(panel);
   let b;
   try{
     b=f.behavior=$create(SourceCode.Forms.Controls.Web.PickerBehavior,{...options,id,_tabIndex:0},null,null,el);
+    b._filterPropertyArray=searchFields;
   }finally{panel.remove()}
   let timer,initial="",missing=false,started=0;
   const note=node("div"),clear=node("button","Clear unavailable person");
