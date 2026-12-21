@@ -515,7 +515,7 @@ test("a silent change of a shared lookup blocks stale child values at save time"
 // Designer settings and XML value contracts. These use isolated XML and no K2 server.
 const tools=new Function("DOMParser","XMLSerializer","document",
   ["xml-values","expressions","extended-editors","row-content","methods"].map(n=>read("../src/"+n+".js")).join("\n")+
-  ";return {iso,nfDate,checkedText,choiceParts,listCollection,listValue,encode,decode,pickerSelection,fileNames,richFragment,parseFormula,formulaReader,formulaText,Amount,rowMethods,singleMethod}")(DOMParser,XMLSerializer,new JSDOM("").window.document);
+  ";return {iso,nfDate,checkedText,choiceParts,listCollection,listValue,encode,decode,pickerSelection,pickerPanel,fileNames,richFragment,parseFormula,formulaReader,formulaText,Amount,rowMethods,singleMethod}")(DOMParser,XMLSerializer,new JSDOM("").window.document);
 
 test("preserve wall-clock time and reject impossible or lossy dates",()=>{
  const {iso,nfDate}=tools;
@@ -958,4 +958,25 @@ test("SharePoint provider reads directly through scoped K2 actions without mutat
  assert.equal(xml.documentElement.outerHTML,before);
  xml.querySelector("Event").setAttribute("IsEnabled","false");
  assert.throws(()=>provider.connect(marker,file),/binding/);
+});
+
+
+test("every Picker gets independent search controls, labels and icons",()=>{
+ const {document}=new JSDOM(`<div id="rtSearchConfig_secondPage_original_Primary_pickerSearch">
+   <div id="rtSearchConfig_secondPageInternal_original" data-searchokbutton="OK" data-searchcancelbutton="Cancel"></div>
+   <label id="label_original" for="find_original">Find</label>
+   <input id="find_original" aria-labelledby="label_original">
+   <svg><symbol id="icon"></symbol><use xlink:href="#icon"></use></svg></div>`).window;
+ const original=document.body.firstElementChild;
+ const left=tools.pickerPanel(original,"original","left"),right=tools.pickerPanel(original,"original","right");
+ document.body.append(left,right);
+ assert.equal(left.id,"rtSearchConfig_secondPage_left_Primary_pickerSearch");
+ assert.equal(left.querySelector("#rtSearchConfig_secondPageInternal_left").dataset.searchokbutton,"OK");
+ assert.equal(right.querySelector("label").control,right.querySelector("input"));
+ assert.equal(right.querySelector("input").getAttribute("aria-labelledby"),"label_right");
+ assert.equal(right.querySelector("use").getAttribute("xlink:href"),"#icon_right");
+ const ids=Array.from(document.querySelectorAll("[id]"),e=>e.id);
+ assert.equal(new Set(ids).size,ids.length);
+ left.remove();
+ assert.ok(document.getElementById("find_original")&&document.getElementById("find_right"));
 });

@@ -262,6 +262,26 @@ function pickerSelection(saved,resolved){
     match:kept.length===ids(saved).length&&ids(resolved).length===kept.length&&
        ids(resolved).every(s=>original.has(key(s)))&&actual.size===kept.length};
 }
+// K2 renders search outside the Picker. initialize() looks up that sibling
+// by the row's primary element ID and retains its search controls.
+function pickerPanel(template,original,id){
+  if(!template)throw Error("The K2 Picker search panel is missing.");
+  const panel=template.cloneNode(true);
+  const ids=new Map();
+  for(const el of [panel,...panel.querySelectorAll("[id]")]){
+    if(!el.id)continue;
+    const next=el.id.includes(original)?el.id.replaceAll(original,id):el.id+"_"+id;
+    ids.set(el.id,next);el.id=next;
+  }
+  for(const el of panel.querySelectorAll("[aria-labelledby],[aria-describedby],[for],use")){
+    for(const key of ["aria-labelledby","aria-describedby","for"]){
+      if(el.hasAttribute(key))el.setAttribute(key,el.getAttribute(key).split(" ").map(k=>ids.get(k)||k).join(" "));
+    }
+    for(const attr of el.attributes)if(attr.localName==="href"&&attr.value.startsWith("#")&&ids.has(attr.value.slice(1)))
+      attr.value="#"+ids.get(attr.value.slice(1));
+  }
+  return panel;
+}
 function attachPicker(c,f,notify){
   const source=c.source,options={};
   const multiple=!!source._allowMultipleSelections;
@@ -270,7 +290,12 @@ function attachPicker(c,f,notify){
   for(const key of ["__serverType","_allowMultipleSelections","_dataSourceType","_display","_filterProperty","_identifier","_smartObject","_smartObjectMethod","_delimiter","_maxRows","_searchLimit","_pageSize"])
     if(source[key]!=null)options[key]=source[key];
   const id=f.def.getAttribute("ID"),el=f.el;
-  const b=f.behavior=$create(SourceCode.Forms.Controls.Web.PickerBehavior,{...options,id,_tabIndex:0},null,null,el);
+  const panel=pickerPanel(source._searchPopup?.[0],c.id,id);
+  document.body.append(panel);
+  let b;
+  try{
+    b=f.behavior=$create(SourceCode.Forms.Controls.Web.PickerBehavior,{...options,id,_tabIndex:0},null,null,el);
+  }finally{panel.remove()}
   let timer,initial="",missing=false,started=0;
   const note=node("div"),clear=node("button","Clear unavailable person");
   clear.type="button";clear.hidden=true;clear.dataset.editChoice="";
@@ -333,5 +358,9 @@ function attachPicker(c,f,notify){
   const changes=new MutationObserver(schedule);
   changes.observe(el.querySelector(".editable-area"),{childList:true,subtree:true,characterData:true});
   $(el).on("change.ntx input.ntx focusout.ntx",schedule);
-  f.release=()=>{clearTimeout(timer);changes.disconnect();$(el).off(".ntx");b.dispose();$(el).remove()};
+  f.release=()=>{
+    clearTimeout(timer);changes.disconnect();$(el).off(".ntx");
+    panel.closest(".id-picker-search")?.querySelector("a.close")?.click();
+    b.dispose();$(panel).remove();$(el).remove();
+  };
 }
