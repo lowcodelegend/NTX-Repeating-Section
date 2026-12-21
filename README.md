@@ -2,11 +2,11 @@
 
 This control adds Nintex Forms for SharePoint style repeating sections to K2. No need to create relational data models for master-detail scenarios.
 
-**Version 1.0.0-rc.13** · [Published releases and downloads](https://github.com/lowcodelegend/NTX-Repeating-Section/releases) · [Compatibility matrix](#compatibility-matrix)
+**Version 1.0.0-rc.14** · [Published releases and downloads](https://github.com/lowcodelegend/NTX-Repeating-Section/releases) · [Compatibility matrix](#compatibility-matrix)
 
 ## Get started
 
-1. For this release candidate, upload `NTX-Repeating-Section-1.0.0-rc.13.zip` in **K2 Management → Custom Controls**. If you have the distribution ZIP, extract the control ZIP first.
+1. For this release candidate, upload `NTX-Repeating-Section-1.0.0-rc.14.zip` in **K2 Management → Custom Controls**. If you have the distribution ZIP, extract the control ZIP first.
 2. In an Item View, select the field that will hold the rows and choose **Change Control → NTX Repeating Section**. Use a long text field with enough room for all the rows.
 3. Add a **Table** inside the section. Drag in the controls for one row, such as Date, Description and Amount. Give each one a unique name.
 4. Click **Configure** to set row limits, required fields, totals and which save buttons should check the rows. Choose **Apply changes**, then save the View.
@@ -47,9 +47,9 @@ Add a File Attachment to the row. Outside the section, put two Text Boxes for th
 
 In **Configure → your file field**, choose **Use detected attachment rules** if offered. Otherwise choose **Connect attachment rules** and select the controls above. Helper buttons and the file name field can be hidden. Use unique filenames without semicolons. On existing records, upload uses the current record key. Save the record to keep the links. Unlinking a file leaves it in storage.
 
-#### Select files before the first save (working tree)
+#### Select files before the first save in RC14
 
-RC13 requires the item ID before file selection. The next build adds **Allow file selection before the first save** to upload-enabled fields in the outer section. To use it, leave the record key empty on a new form and configure these K2 rules.
+RC14 adds **Allow file selection before the first save** to upload-enabled fields in the outer section. To use it, leave the record key empty on a new form and configure these K2 rules.
 
 1. Validate the section, create the parent record and return its ID to the record key Text Box. Keep the View open and leave the repeater value in place.
 2. After Create succeeds, run **Upload pending attachments** on the section. Changing the key alone never starts an upload.
@@ -77,7 +77,7 @@ Keep the generated rules and use String for the row lookup IDs in **Configure**.
 
 ## Compatibility matrix
 
-This comparison covers **Nintex Forms for SharePoint** and **NTX Repeating Section 1.0.0-rc.13**. Earlier candidates support fewer features. Supported means the specified use is available. Partial means there are restrictions. Requires migration means you need to rebuild the behaviour in K2. A K2 rule or storage service is required where indicated.
+This comparison covers **Nintex Forms for SharePoint** and **NTX Repeating Section 1.0.0-rc.14**. Earlier candidates support fewer features. Supported means the specified use is available. Partial means there are restrictions. Requires migration means you need to rebuild the behaviour in K2. A K2 rule or storage service is required where indicated.
 
 We tested RC11 in private Edge sessions on **K2 5.1022.26349.2**. The demo was upgraded from 1.0.0-rc.6 using the existing control registration. We created a two-row item through K2, edited it in Nintex, then updated it again in K2. Both forms reopened the nested tasks, two people and two different lookup IDs with the same name. Both files stayed on the right rows. A separate expense claim kept all nine fields in each of three rows. RC11 reopened both records for comparison. A clean installation and other K2 builds still need testing.
 
@@ -103,7 +103,7 @@ We tested RC11 in private Edge sessions on **K2 5.1022.26349.2**. The demo was u
 | Image | Supported | Static Picture from the row template, including its alternative text |
 | Hyperlink | Partial | Use a read-only K2 Hyperlink in the Table with fixed text and a fixed HTTP or HTTPS address. |
 | Rich text | Partial | Basic formatting and lists in K2. Choose plain text for a [shared Nintex multiline field](https://help.nintex.com/en-US/nintex2019/5.1.1/sp2019/Forms/Controls/Controls.RepeatingSection.htm). |
-| Attachments per row | Partial | RC13 needs the item key before file selection. The working tree adds deferred selection with K2 rules. Unlinking leaves the file in storage. |
+| Attachments per row | Partial | RC14 supports deferred selection with K2 rules. Unlinking leaves the file in storage. |
 | SQL request | Partial | Connect a SmartObject list or call a mapped method through a K2 Button |
 | Web request | Partial | Use a SmartObject that exposes the service. Direct HTTP calls are outside the control. |
 | Panel | Partial | Add another Table inside the row. Give it a heading and use rules to show, disable or highlight the group. |
