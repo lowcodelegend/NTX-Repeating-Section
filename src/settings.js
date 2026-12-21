@@ -29,7 +29,7 @@ function templateInfo(view,wrapper){
         .map(f=>[f.querySelector("FieldName")?.textContent,f.querySelector("FieldDisplayName")?.textContent])
         .filter(([id])=>id).map(([id,name])=>[id,name||id]);
       const time=kind==="Calendar"&&/^datetimepicker$/i.test(get(el,"CalendarPicker")||"");
-      return {name:name(el),kind,widget,inferred:simpleComponent?"System.String":inferred,product,choices,lookup,properties,time,simpleComponent};
+      return {name:name(el),kind,widget,hasExpression:!!expr,inferred:simpleComponent?"System.String":inferred,product,choices,lookup,properties,time,simpleComponent};
     });
   const peerControls=Array.from(view.element[0].querySelectorAll(".controlwrapper"));
   const rowTables=peerControls.filter(el=>type(el)==="Table"&&Array.from(el.parentElement.children).some(x=>type(x)==="rsx-table-rows"));
@@ -245,7 +245,7 @@ function openSettings(marker,wrapper,view,{controls,outputs,buttons,viewNames=ou
     }
   }
   function expression(label,value,set,condition,exclude){
-    const mapped=rowInputs.filter(f=>f.name!==exclude&&(f.kind!=="DataLabel"||fields[f.name]?.product)).map(f=>f.name);
+    const mapped=rowInputs.filter(f=>f.name!==exclude&&(f.kind!=="DataLabel"||fields[f.name])).map(f=>f.name);
     return editExpression({node,main,input,action,names:mapped,viewNames},label,value,set,condition);
   }
   const ruleLabels=[["require","Require a field"],["hide","Hide a field"],["disable","Disable a field"],
@@ -301,7 +301,7 @@ function openSettings(marker,wrapper,view,{controls,outputs,buttons,viewNames=ou
       FilePostBack:"Names belong to the row. File storage belongs to the host."
     };
     node(main,"p",hints[c.kind]||c.kind+" · "+c.inferred.slice(7));
-    const calculated=c.kind==="DataLabel";
+    const label=c.kind==="DataLabel",calculated=label&&!!fields[c.name]?.product;
     const defaultKey=c.name.replace(/\s+/g,"_");
     if(c.simpleComponent){
       node(main,"p","Use an unbound component with a text Value and a Changed event. Test each component before use. Custom properties, data sources and K2 rules on this control are outside the supported set.");
@@ -315,19 +315,21 @@ function openSettings(marker,wrapper,view,{controls,outputs,buttons,viewNames=ou
       }
     }
     if(!Object.hasOwn(fields,c.name)){
-      const g=group(calculated?"Display only":"Automatic mapping");
-      node(main,"p",calculated?"To save a calculated value, use a native multiplication expression.":"XML field name: "+defaultKey+". Existing types are inherited from the XML.");
-      const product=c.product;
-      if(!calculated||product.length===2){
-        action(g,calculated?"Map calculated value":"Customize field",()=>{
-          fields[c.name]=calculated?{key:defaultKey,type:"System.Double",product}:infer(c);
-          if(calculated)for(const name of product){
-            const source=controls.find(f=>f.name===name);
-            if(source&&!fields[name])fields[name]=infer(source);
-          }
-          show(c);
-        },"secondary");
+      const g=group(label?"Display only":"Automatic mapping");
+      node(main,"p",label?"Customize this label to save a row value, calculate it or include it in a total.":"XML field name: "+defaultKey+". Existing types are inherited from the XML.");
+      const product=label&&c.product?.length===2?c.product:null;
+      if(label&&c.hasExpression&&!product){
+        node(main,"p","Remove the native expression to use a section formula. Native calculations support multiplication of two row controls.");
+        return;
       }
+      action(g,product?"Map calculated value":"Customize field",()=>{
+        fields[c.name]=product?{key:defaultKey,type:"System.Double",product}:infer(c);
+        if(product)for(const name of product){
+          const source=controls.find(f=>f.name===name);
+          if(source&&!fields[name])fields[name]=infer(source);
+        }
+        show(c);
+      },"secondary");
       return;
     }
     if(typeof fields[c.name]==="string"){
@@ -338,9 +340,15 @@ function openSettings(marker,wrapper,view,{controls,outputs,buttons,viewNames=ou
     const obj=fields[c.name],g=group("Field mapping");
     edit(g,obj,"caption","Display label",{placeholder:c.name});
     edit(g,obj,"key","XML field name");
-    if(["TextBox","TextArea","DropDown"].includes(c.kind))pick(g,obj,"type","Stored type",[
+    if(!calculated&&["TextBox","TextArea","DropDown","DataLabel"].includes(c.kind))pick(g,obj,"type","Stored type",[
       ["System.String","Text"],["System.Int32","Whole number"],["System.Double","Number"],["System.Decimal","Decimal"]
-    ],"Inherit from XML").addEventListener("change",()=>show(c));
+    ],"Inherit from XML").addEventListener("change",()=>{
+      if(label){
+        if(["System.Double","System.Decimal"].includes(obj.type))obj.scale??=2;
+        else delete obj.scale;
+      }
+      show(c);
+    });
     if(c.kind==="HTMLEditor"){
       edit(g,obj,"plainText","Use plain text for Nintex",check);
       node(main,"p","Nintex edits repeated multiline fields as plain text. Choose this setting to keep line breaks and prevent formatting tags appearing in shared records.");
@@ -353,7 +361,7 @@ function openSettings(marker,wrapper,view,{controls,outputs,buttons,viewNames=ou
       if(value===undefined)edit(g,obj,"default","Default value");
       else input(g,"Default value",value,v=>put(obj,"default",c.time&&v.length===16?v+":00":v),
         {date:c.time?"datetime-local":"date"});
-    }else if(!calculated&&obj.formula===undefined&&!["rsx-table-rows","FilePostBack","MultiSelect","Picker"].includes(c.kind))edit(g,obj,"default","Default value");
+    }else if(!label&&obj.formula===undefined&&!["rsx-table-rows","FilePostBack","MultiSelect","Picker"].includes(c.kind))edit(g,obj,"default","Default value");
     const flags=group("Validation","checks");
     if(!calculated){
       edit(flags,obj,"required","Always required",check);
@@ -367,12 +375,12 @@ function openSettings(marker,wrapper,view,{controls,outputs,buttons,viewNames=ou
       edit(style,obj,"highlightAt","At or above",numeric);
       edit(style,obj,"notice","Message");
     }else{
-      if(c.kind==="TextBox"&&(["System.Double","System.Decimal","System.Int32"].includes(obj.type||c.inferred)||obj.min!=null||obj.max!=null||obj.scale!=null)){
+      if((label||c.kind==="TextBox")&&(["System.Double","System.Decimal","System.Int32"].includes(obj.type||c.inferred)||obj.min!=null||obj.max!=null||obj.scale!=null)){
         const range=group("Number limits","three");
         edit(range,obj,"min","Minimum",numeric);edit(range,obj,"max","Maximum",numeric);
         edit(range,obj,"scale","Decimal places",whole);
       }
-      if(c.kind==="TextBox"){
+      if(label||c.kind==="TextBox"){
         const calc=group("Calculation","stack");
         input(calc,"Calculate this field",obj.formula!==undefined,on=>{
           if(on){delete obj.default;obj.formula=""}else delete obj.formula;
@@ -390,7 +398,7 @@ function openSettings(marker,wrapper,view,{controls,outputs,buttons,viewNames=ou
         input(line,label,rule?.field,n=>{
           if(n)obj[key]={field:n,equals:""};else delete obj[key];
           show(c);
-        },{list:[["","No condition"],...names.filter(n=>n!==c.name&&(!controls.find(f=>f.name===n&&f.kind==="DataLabel")||fields[n]?.product))]});
+        },{list:[["","No condition"],...names.filter(n=>n!==c.name&&(!controls.find(f=>f.name===n&&f.kind==="DataLabel")||fields[n]))]});
         if(!rule)continue;
         const op="equals" in rule?"equals":"atLeast";
         input(line,"Comparison",op,n=>{obj[key]={field:rule.field,[n]:n==="equals"?"":0};show(c)},
@@ -447,7 +455,7 @@ function openSettings(marker,wrapper,view,{controls,outputs,buttons,viewNames=ou
         }
       }
     }
-    action(main,c.simpleComponent?"Clear component mapping":calculated?"Use display only":"Use automatic mapping",()=>{delete fields[c.name];show(c)},"link");
+    action(main,c.simpleComponent?"Clear component mapping":label?"Use display only":"Use automatic mapping",()=>{delete fields[c.name];show(c)},"link");
   }
   const summedFields=new WeakMap();
   function summary(total){
@@ -468,9 +476,10 @@ function openSettings(marker,wrapper,view,{controls,outputs,buttons,viewNames=ou
     if(!total.count){
       edit(g,total,"integer","Whole number",check);
       const from=group("Sum these fields","checks");
-      for(const name of names.filter(n=>fields[n]?.product||["System.Double","System.Int32","System.Decimal"].includes(fields[n]?.type)))
+      const available=names.filter(n=>fields[n]?.product||["System.Double","System.Int32","System.Decimal"].includes(fields[n]?.type));
+      for(const name of available)
         input(from,name,total.fields.includes(name),v=>{total.fields=v?[...total.fields,name]:total.fields.filter(n=>n!==name)},check);
-      node(main,"p","Choose mapped whole numbers, prices with up to two decimal places, or calculated amounts.");
+      node(main,"p",available.length?"Choose whole numbers, prices with up to two decimal places, or calculated amounts.":"No numeric fields yet. Select a field on the left, choose Customize field and set Stored type to Number. Then return here to select it.");
     }else node(main,"p","Counts every row in this section, including rows with blank fields.");
     const notice=group("Threshold and balance");
     edit(notice,total,"above","Show message above",numeric);

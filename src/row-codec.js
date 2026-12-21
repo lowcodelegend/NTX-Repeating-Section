@@ -67,7 +67,9 @@ class RowCodec {
         if(col.componentTag!==c.kind||!isComponentTag(c.kind)||col.type!=="System.String")
           throw Error("Open Configure and choose Repeat text value for "+c.name+".");
       }else if("componentTag" in col)throw Error("The control type for "+c.name+" changed. Check its mapping.");
-      if((c.widget==="SFCLabel")!==!!col.product||col.product&&(!Array.isArray(col.product)||col.product.length!==2))
+      if(c.widget==="SFCLabel"&&!col.product&&(c.hasExpression||c.def?.getAttribute("ExpressionID")))
+        throw Error("Choose Use display only on "+c.name+" and map its native calculation, or remove the native expression.");
+      if("product" in col&&(c.widget!=="SFCLabel"||!Array.isArray(col.product)||col.product.length!==2))
         throw Error("Mapped Data Labels require two product inputs.");
       for(const item of this.items.children){
         if(item.nodeName!=="Item"||item.namespaceURI)throw Error("Expected Item rows.");
@@ -163,11 +165,18 @@ class RowCodec {
     this.targets=targets;
     const outputs=new Set(),labels=new Set();
     for(const sum of this.summaries){
+      if(sum?.name&&!sum.count&&Array.isArray(sum.fields)&&!sum.fields.length)
+        throw Error("Select at least one numeric field under Sum these fields for "+sum.name+".");
+      if(!sum?.count&&Array.isArray(sum?.fields))for(const name of sum.fields){
+        const c=this.columns.find(c=>c.name===name);
+        if(!c?.product&&["System.Double","System.Decimal"].includes(c?.type)&&![0,1,2].includes(c.scale))
+          throw Error("Set Decimal places to 0, 1 or 2 for "+name+" before adding it to a total.");
+      }
       if(!sum||typeof sum.name!=="string"||!sum.name.trim()||labels.has(sum.name)||
          !Array.isArray(sum.fields)||("count" in sum&&typeof sum.count!=="boolean")||
          (sum.count?sum.fields.length!==0:!sum.fields.length)||new Set(sum.fields).size!==sum.fields.length||
          sum.fields.some(n=>!this.columns.some(c=>c.name===n&&(c.product||c.type==="System.Int32"||
-            (["System.Double","System.Decimal"].includes(c.type)&&[0,1,2].includes(c.scale)))))||
+            ["System.Double","System.Decimal"].includes(c.type))))||
          (sum.output!==undefined&&(typeof sum.output!=="string"||!sum.output||outputs.has(sum.output)))||
          (sum.above!==undefined&&!Number.isFinite(sum.above))||
          (sum.limit!==undefined&&(typeof sum.limit!=="string"||!sum.limit))||
@@ -245,7 +254,7 @@ class RowCodec {
     if(f.kind==="Calendar")return calendarDay(readEditor(f),f.time);
     if(f.kind==="CheckBox")return checkedText(readEditor(f));
     if(f.kind==="MultiSelectCheckBox")return listValue(readEditor(f));
-    if(f.kind)return readEditor(f);
+    if(f.kind||f.widget==="SFCLabel")return readEditor(f);
     if(f.widget==="textbox")return f.el.querySelector("textarea").value;
     return String($(f.el).SFCTextBox("option","text")??"");
   }

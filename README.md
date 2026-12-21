@@ -13,6 +13,12 @@ This control adds Nintex Forms for SharePoint style repeating sections to K2. No
 
 If you're migrating a Nintex form for SharePoint, the [LowCodeLegend AI K2 skill](https://github.com/lowcodelegend/Nintex-K2-Skill) can help you rebuild a Nintex form in K2 SmartForms and use this control for its repeating sections. Give it the original form definition and a sample item.
 
+### Data Label totals in the working tree
+
+This change is pending live K2 testing and is not included in RC11. In **Configure**, select a Data Label and choose **Customize field → Stored type → Number**. Use two decimal places for currency. Under **Add total**, select the label in **Sum these fields**. You can set this up before the calculation exists.
+
+To calculate each row, select the label again, enable **Calculate this field** and enter `[Qty] * [Unit]`. You can also supply the value through a supported row transfer. For older XML that lacks the new field, select **Allow older rows without this field**. Unmapped labels stay display only.
+
 ## What’s new in RC11
 
 RC11 adds nested sections, linked lookups, more native K2 controls and new rules in Designer. If you’re upgrading, save a copy of your View and try the changes in a test environment first.

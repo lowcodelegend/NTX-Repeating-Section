@@ -18,9 +18,9 @@ class RowLogic {
       }catch(error){throw Error(label+" — "+error.message)}
     };
     for(const c of codec.columns)if("formula" in c){
-      if(!controls.some(x=>x.name===c.name&&x.widget==="SFCTextBox")||codec.targets.has(c.name)||
+      if(!controls.some(x=>x.name===c.name&&["SFCTextBox","SFCLabel"].includes(x.widget))||codec.targets.has(c.name)||
          codec.actions.some(a=>a.when===c.name)||c.product||codec.columns.some(x=>x.product?.includes(c.name))||
-         c.default!==undefined)throw Error("Use a separate Text Box with no default for "+c.name+".");
+         c.default!==undefined)throw Error("Use a separate Text Box or Data Label with no default for "+c.name+".");
       pending.set(c.name,parse(c.formula,c.name));
     }
     const add=name=>{
@@ -112,9 +112,11 @@ class RowLogic {
   }
   display(f,c,value,box,effect){
     if(c.formula){
-      const widget=$(f.el);
       f.calculated=true;f.el.readOnly=true;f.el.setAttribute("aria-readonly","true");
-      if(this.codec.read(f)!==value)widget.SFCTextBox("option","text",value);
+      if(this.codec.read(f)!==value){
+        if(f.widget==="SFCLabel")executeControlFunction(f.def,"SetValue",new PopulateObject(null,value,f.def.getAttribute("ID")));
+        else $(f.el).SFCTextBox("option","text",value);
+      }
     }
     if(this.effects.get(c.name)?.has("highlight")||this.effects.get(c.name)?.has("reject")){
       box.style.backgroundColor=effect.reject?"#ffe1db":effect.highlight?"#ffe3a3":"";

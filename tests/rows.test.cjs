@@ -259,11 +259,11 @@ test("reject missing summary fields, repeated outputs and unsafe assignment targ
 });
 
 
-test("Designer stages settings, infers numeric fields and refuses stale writes",()=>{
+function designerFixture(){
  const {document,HTMLDialogElement,Event}=new JSDOM("").window;
  HTMLDialogElement.prototype.showModal=function(){this.open=true};
  HTMLDialogElement.prototype.close=function(){this.onclose()};
- const open=new Function("document","RowCodec",read("../src/settings.js")+";return openSettings")(document,RowCodec);
+ const open=new Function("document","RowCodec",["expressions","formula-input","settings"].map(n=>read("../src/"+n+".js")).join("\n")+";return openSettings")(document,RowCodec);
  const marker=document.createElement("div"),root=marker.attachShadow({mode:"open"});
  document.body.append(marker);
  const values={RowSchema:"",SaveButtons:""};
@@ -275,6 +275,39 @@ test("Designer stages settings, infers numeric fields and refuses stale writes",
  }}}};
  let displayed;
  marker._refresh=()=>{displayed=marker._schema};
+ return {open,marker,view,root,values,Event,get displayed(){return displayed}};
+}
+test("Designer maps a plain Data Label before a calculation exists and offers it for totals",()=>{
+ const {open,marker,view,root,values,Event}=designerFixture();
+ const controls=[{name:"LineTotal",kind:"DataLabel",widget:"SFCLabel",inferred:"System.String",product:[]}];
+ open(marker,{id:"x"},view,{buttons:[],outputs:["Total Text Box"],controls});
+ const click=text=>Array.from(root.querySelectorAll("button")).find(b=>b.textContent===text).click();
+ const field=name=>Array.from(root.querySelectorAll("label")).find(l=>l.firstElementChild.textContent===name||l.textContent===name).querySelector("input,select");
+ const change=(el,value)=>{el.value=value;el.dispatchEvent(new Event(el.tagName==="SELECT"?"change":"input"))};
+ click("+ Add total");assert.match(root.textContent,/No numeric fields/);
+ change(field("Name"),"Total");change(field("Write to View field"),"Total Text Box");
+ click("Apply changes");assert.match(root.querySelector(".error").textContent,/Select at least one numeric field/);
+ click("LineTotal");click("Customize field");change(field("Stored type"),"System.Double");
+ assert.equal(field("Decimal places").value,"2");
+ click("Total");field("LineTotal").click();click("Apply changes");
+ assert.equal(root.querySelector("dialog"),null);
+ const cfg=JSON.parse(values.RowSchema);
+ assert.deepEqual(cfg.fields.LineTotal,{key:"LineTotal",type:"System.Double",scale:2});
+ assert.deepEqual(cfg.summaries[0].fields,["LineTotal"]);
+ assert.equal(cfg.summaries[0].output,"Total Text Box");
+ controls.push(...["Qty","Unit"].map(name=>({name,kind:"TextBox",widget:"SFCTextBox",inferred:"System.Int32"})));
+ open(marker,{id:"x"},view,{buttons:[],outputs:["Total Text Box"],controls,viewNames:[]});
+ click("LineTotal");field("Calculate this field").click();
+ change(root.querySelector("textarea"),"[Qty] * [Unit]");
+ click("Apply changes");
+ assert.equal(JSON.parse(values.RowSchema).fields.LineTotal.formula,"[Qty] * [Unit]");
+ const codec=new RowCodec("",values.RowSchema);
+ assert.throws(()=>codec.configure([{...controls[0],hasExpression:true},...controls.slice(1)]),/native calculation/);
+ cfg.fields.LineTotal.scale=3;
+ assert.throws(()=>new RowCodec("",JSON.stringify(cfg)).configure(controls),/Decimal places.*LineTotal/);
+});
+test("Designer stages settings, infers numeric fields and refuses stale writes",()=>{
+ const fixture=designerFixture(),{open,marker,view,root,values,Event}=fixture;
  const start=()=>open(marker,{id:"x"},view,{buttons:["Save"],outputs:[],
    controls:[{name:"Units",kind:"TextBox",widget:"SFCTextBox",inferred:"System.Int32"}]});
  const click=text=>Array.from(root.querySelectorAll("button")).find(b=>b.textContent===text).click();
@@ -286,7 +319,7 @@ test("Designer stages settings, infers numeric fields and refuses stale writes",
  click("Apply changes");assert.equal(root.querySelector("dialog"),null);
  assert.equal(JSON.parse(values.RowSchema).fields.Units.type,"System.Int32");
  assert.equal(JSON.parse(values.RowSchema).max,180);assert.equal(values.SaveButtons,"Save");
- assert.equal(displayed,values.RowSchema);assert.equal(marker._saveButtons,"Save");
+ assert.equal(fixture.displayed,values.RowSchema);assert.equal(marker._saveButtons,"Save");
  start();assert.equal(setting("Maximum rows").value,"180");
  assert.ok(setting("Save").checked);
  max("");click("Apply changes");assert.equal(Object.hasOwn(JSON.parse(values.RowSchema),"max"),false);
@@ -720,5 +753,44 @@ test("the upgrade checker opens one background tab and cleans it up even on atta
    const work=use(async()=>{if(fail==="validation")throw Error("validation failed")});
    if(fail)await assert.rejects(work,new RegExp(fail+" failed"));else await work;
    assert.deepEqual(log,["Target.createTarget","Target.attachToTarget","close"]);
+ }
+});
+
+
+test("mapped Data Labels load XML and total row-local transfers or calculated values",()=>{
+ const {document}=new JSDOM("").window;
+ const Codec=new Function("DOMParser","XMLSerializer","executeControlFunction","PopulateObject",
+   ["xml-values","expressions","native-editors","row-logic","row-codec"].map(n=>read("../src/"+n+".js")).join("\n")+";return RowCodec")(
+   DOMParser,XMLSerializer,(def,op,arg)=>{
+     if(op==="GetValue")return def.value;
+     assert.equal(op,"SetValue");def.value=arg.value;
+   },class{constructor(_,value){this.value=value}});
+ const fields={Qty:{key:"Qty",type:"System.Int32"},Unit:{key:"Unit",type:"System.Double",scale:2},
+   LineTotal:{key:"LineTotal",type:"System.Double",scale:2}};
+ const controls=Object.keys(fields).map(name=>({name,widget:name==="LineTotal"?"SFCLabel":"SFCTextBox"}));
+ let xml="";
+ for(const calculate of [false,true]){
+   if(calculate)fields.LineTotal.formula="[Qty]*[Unit]";
+   const c=new Codec(xml,JSON.stringify({fields,summaries:[{name:"Total",fields:["LineTotal"]}]}));
+   c.configure(controls);
+   const rows=[0,1].map(i=>{
+     const row=document.createElement("div");row.dataset.field="LineTotal";
+     const r={row,item:calculate?c.items.children[i]:c.add(),fields:controls.map(({name,widget})=>{
+       const el=row.appendChild(document.createElement("span"));
+       const def={getAttribute:()=>name+i};
+       return {name,widget,el,def,...(name==="LineTotal"?{}:{read:()=>def.value,set:value=>def.value=value})};
+     })};
+     c.populate(r);return r;
+   });
+   const labels=()=>rows.map(r=>r.fields[2].def.value);
+   if(!calculate){
+     assert.equal(c.present(rows,true).summaries[0].value,0);
+     rows.forEach((r,i)=>{r.fields[0].def.value=String(i+1);r.fields[1].def.value="1.25";r.fields[2].def.value="4.10"});
+   }
+   assert.deepEqual(labels(),["4.10","4.10"]);
+   assert.equal(c.present(rows,true).summaries[0].value,calculate?375:820);
+   if(calculate)assert.deepEqual(labels(),["1.25","2.50"]);
+   xml=c.serialize(rows,true);
+   assert.match(xml,calculate?/>2\.50<\/LineTotal>/:/>4\.10<\/LineTotal>/);
  }
 });
