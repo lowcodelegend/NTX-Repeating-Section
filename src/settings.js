@@ -1,5 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // K2 stores the settings on the marker. The dialog edits a private draft.
+// Suggest a connection only for a unique native upload rule. The runtime
+// validates the actual K2 bindings again before executing anything.
+function attachmentRules(xml,field,outputs,buttons){
+  const candidates=[];
+  for(const e of xml.querySelectorAll('Event[Type="User"][SourceType="Control"]')){
+    const button=e.getAttribute("SourceName"),a=e.querySelector("Action");
+    if(!buttons.includes(button)||e.getAttribute("IsEnabled")==="false"||e.querySelector("Name")?.textContent!=="OnClick"||
+       e.querySelector("Condition")||e.querySelectorAll("Handler").length!==1||e.querySelectorAll("Action").length!==1||
+       a.getAttribute("Type")!=="Execute"||a.getAttribute("ExecutionType")!=="Synchronous"||
+       a.querySelectorAll("Result").length!==1||a.querySelectorAll("Parameter").length!==2)continue;
+    const inputs=Array.from(a.querySelectorAll('Parameter[SourceType="Control"][TargetType="ObjectProperty"]'),p=>p.getAttribute("SourceName"));
+    const output=a.querySelector('Result[TargetType="Control"][SourceType="ObjectProperty"]')?.getAttribute("TargetName");
+    if(inputs.length===2&&output)candidates.push({button,inputs,output});
+  }
+  const uploads=candidates.filter(c=>c.inputs.includes(field)&&outputs.includes(c.output));
+  if(uploads.length!==1)return;
+  const {button:upload,inputs,output:fileName}=uploads[0],record=inputs.find(n=>n!==field);
+  if(!outputs.includes(record)||record===fileName)return;
+  const downloads=candidates.filter(c=>c.output===field&&c.inputs.includes(record)&&c.inputs.includes(fileName));
+  return {record,fileName,upload,...(downloads.length===1?{download:downloads[0].button}:{})};
+}
 function templateInfo(view,wrapper){
   const get=(el,key)=>view.ViewDesigner._getControlPropertyValue(el.id,key);
   const name=el=>get(el,"ControlName");
@@ -35,6 +56,8 @@ function templateInfo(view,wrapper){
   const rowTables=peerControls.filter(el=>type(el)==="Table"&&Array.from(el.parentElement.children).some(x=>type(x)==="rsx-table-rows"));
   const peers=peerControls.filter(el=>!rowTables.some(t=>t.contains(el))&&!rest.includes(el));
   const outside=kind=>peers.filter(el=>type(el)===kind).map(name).filter(Boolean);
+  for(const c of controls)if(c.kind==="FilePostBack")
+    c.attachmentRules=attachmentRules(view.viewDefinitionXML,c.name,outside("TextBox"),outside("Button"));
   return {controls,groups,nested:rowTables.some(t=>t.contains(wrapper)),outputs:outside("TextBox"),buttons:outside("Button"),viewNames:["TextBox","CheckBox","DropDown"].flatMap(outside)};
 }
 
@@ -166,6 +189,7 @@ function openSettings(marker,wrapper,view,{controls,outputs,buttons,viewNames=ou
       else if(totals.length||draft.fields||rules.length||draft.actions?.length)throw Error("Add the missing row controls first.");
       for(const key of codec.logic?.external||[])if(!viewNames.includes(key))throw Error("Missing View input "+key+".");
       for(const col of codec.columns||[])if(col.storage){
+        if(nested&&col.storage.defer)throw Error("Use deferred uploads on the outer section only.");
         const {record,fileName,upload,download}=col.storage;
         if(![record,fileName].every(n=>outputs.includes(n))||[upload,download].some(n=>n&&(!buttons.includes(n)||saves.has(n))))
           throw Error("Use separate storage buttons and Text Boxes outside the section.");
@@ -309,7 +333,7 @@ function openSettings(marker,wrapper,view,{controls,outputs,buttons,viewNames=ou
       MultiSelect:"SmartObject choices store both the ID and the display text.",
       "rsx-table-rows":"Open Configure on the inner section to change its columns and rules.",
       HTMLEditor:"Use basic formatting and lists. Content with other formatting opens read-only.",
-      FilePostBack:"Names belong to the row. File storage belongs to the host."
+      FilePostBack:"Rows store filenames. Connect a K2 upload rule to enable file selection."
     };
     node(main,"p",hints[c.kind]||c.kind+" · "+c.inferred.slice(7));
     const label=c.kind==="DataLabel",calculated=label&&!!fields[c.name]?.product;
@@ -324,6 +348,14 @@ function openSettings(marker,wrapper,view,{controls,outputs,buttons,viewNames=ou
         },"secondary");
         return;
       }
+    }
+    if(c.kind==="FilePostBack"&&!fields[c.name]?.storage){
+      if(c.attachmentRules)action(main,"Use detected attachment rules",()=>{
+        const old=fields[c.name];
+        fields[c.name]={...infer(c),...(typeof old==="string"?{key:old}:old),storage:{...c.attachmentRules}};
+        show(c);
+      },"secondary");
+      else node(main,"p","Add a button outside the section with one synchronous SmartObject action. Map the record key and this File Attachment to the method, then return the stored name to a separate Text Box.");
     }
     if(!Object.hasOwn(fields,c.name)){
       const g=group(label?"Display only":"Automatic mapping");
@@ -420,18 +452,26 @@ function openSettings(marker,wrapper,view,{controls,outputs,buttons,viewNames=ou
       if(c.kind==="FilePostBack"){
         const storage=group("Store files with a K2 rule","stack");
         input(storage,"Connect attachment rules",!!obj.storage,on=>{
-          if(on)obj.storage={};else delete obj.storage;
+          if(on)obj.storage={...c.attachmentRules};else delete obj.storage;
           show(c);
         },check);
         if(obj.storage){
           const box=group("Controls outside the row");
           pick(box,obj.storage,"record","Record key",outputs,"Select a Text Box");
           pick(box,obj.storage,"fileName","File name",outputs,"Select a separate Text Box");
-          pick(box,obj.storage,"upload","Upload button",buttons);
+          pick(box,obj.storage,"upload","Upload button",buttons).addEventListener("change",()=>{
+            if(!obj.storage.upload)delete obj.storage.defer;
+            show(c);
+          });
           pick(box,obj.storage,"download","Download button",buttons);
+          if(!nested&&obj.storage.upload){
+            edit(storage,obj.storage,"defer","Allow file selection before the first save",check).addEventListener("change",()=>show(c));
+            if(obj.storage.defer)node(main,"p","On Create, return the ID to the record key and run Upload pending attachments. On Attachments ready, update the row XML before closing. Keep this View open until the update finishes.");
+          }
           edit(storage,obj.storage,"unlink","Allow removing the row link only",check);
           node(main,"p","Give each button one synchronous SmartObject action. Upload takes the record key and this File Attachment and returns the stored name. Download takes the key and name and returns a file to this File Attachment. These helper controls can be hidden.");
-          node(main,"p","Save a new record before uploading. Save again to keep the links. Removing a link or a row leaves its files in storage.");
+          if(!obj.storage.defer)node(main,"p","Save a new record before uploading. Save again to keep the links.");
+          node(main,"p","Removing a link or a row leaves its files in storage.");
         }
       }
       if(c.kind==="DropDown"&&c.lookup){

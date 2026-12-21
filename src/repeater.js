@@ -50,7 +50,7 @@ function startRepeater(marker){
       const codec=new RowCodec(marker._value,schema);
       let update,flushing=false;
       function flush(commit){
-        if(flushing||marker._loading||!marker._rows)return false;
+        if(marker._uploading||flushing||marker._loading||!marker._rows)return false;
         const {rows,host}=marker._rows;
         try{
           const ordered=orderedRows(marker._rows);

@@ -34,6 +34,7 @@ function mount(marker,codec,notify,layout=null) {
   const resolving=[];
   const local=bindings.filter(n=>ids.has(attr(n,"SourceID"))&&!controls.some(c=>c.id===attr(n,"SourceID")&&c.kind==="Picture"));
   codec.configure(controls,layout?.groups);
+  if(marker._nested&&controls.some(c=>c.storage?.defer))throw Error("Use deferred uploads on the outer section only.");
   const methods=rowMethods(controls,local,codec);
   const others=local.filter(ev=>!methods.some(m=>m.event===ev));
   const events=lookupEvents(controls,editorBindings(controls,others,resolving),
@@ -196,7 +197,7 @@ function mount(marker,codec,notify,layout=null) {
     host.hidden=marker.IsVisible===false;
     const readOnly=marker.IsReadOnly===true||inheritedReview;
     const locked=marker.IsEnabled===false||readOnly;
-    host.inert=marker.IsEnabled===false;
+    host.inert=marker.IsEnabled===false||!!marker._uploading;
     host.toggleAttribute("data-ntx-review",readOnly);
     addButton.hidden=!codec.can("allowAdd");
     addButton.disabled=rows.size>=max||locked;

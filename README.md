@@ -45,13 +45,24 @@ Add a File Attachment to the row. Outside the section, put two Text Boxes for th
 | Upload | Record key and row File Attachment | Stored name to the file name Text Box |
 | Download | Record key and file name | File to the row File Attachment |
 
-Choose these controls in **Configure → your file field → Connect attachment rules**. You can hide the helper buttons and the name field. Save a new item and load its key before uploading. Use unique names without semicolons. Save again to keep the links. File storage and saving the XML are separate operations. Removing a link, deleting a row or cancelling the edit can leave an item attachment in storage.
+In **Configure → your file field**, choose **Use detected attachment rules** if offered. Otherwise choose **Connect attachment rules** and select the controls above. Helper buttons and the file name field can be hidden. Use unique filenames without semicolons. On existing records, upload uses the current record key. Save the record to keep the links. Unlinking a file leaves it in storage.
+
+#### Select files before the first save (working tree)
+
+RC13 requires the item ID before file selection. The next build adds **Allow file selection before the first save** to upload-enabled fields in the outer section. To use it, leave the record key empty on a new form and configure these K2 rules.
+
+1. Validate the section, create the parent record and return its ID to the record key Text Box. Keep the View open and leave the repeater value in place.
+2. After Create succeeds, run **Upload pending attachments** on the section. Changing the key alone never starts an upload.
+3. On **Attachments ready**, update the same record with the section value. Close or navigate only after that update succeeds. The event also fires when there were no files to upload.
+4. On **Attachment upload failed**, keep the ID and form open. Fix the issue and retry the upload method on that item. If K2 timed out, check storage before reloading or retrying. If only the final update failed, retry that update.
+
+Files waiting for upload live in the open page. Removing a pending file or row, reloading the page or replacing the section value discards that selection. Only confirmed filenames enter the XML. An unsuccessful update or cancelled edit can leave files in storage. Parent creation, uploads and the final update are separate operations.
 
 ## Validation
 
 To require a row field, select the template control in a K2 View or Form validation rule. K2 checks each row and highlights the fields that need attention. A Text Box can also use a K2 validation pattern. Keep the section's save buttons configured for checks such as numeric limits and duplicate values. Form-level save actions need separate checks for those limits. Conditional validation group entries are not supported.
 
-For a form with several submit paths, test each path. The candidate introduces [K2 control methods and events](https://help.nintex.com/en-US/nintexautomation/userguide/current/Content/Create/K2Designer/Controls/CustomControl/CustomControls.htm). After installing it, try **Validate rows** and put the save action under **Rows passed validation**. For several sections, check each one before saving. **Add a row** follows the same permissions and limits as the visible button. For feedback when a row needs attention, use **Rows failed validation**. Both methods and all five new events have been exercised through saved K2 rules.
+For a form with several submit paths, test each path. The candidate introduces [K2 control methods and events](https://help.nintex.com/en-US/nintexautomation/userguide/current/Content/Create/K2Designer/Controls/CustomControl/CustomControls.htm). After installing it, try **Validate rows** and put the save action under **Rows passed validation**. For several sections, check each one before saving. **Add a row** follows the same permissions and limits as the visible button. For feedback when a row needs attention, use **Rows failed validation**. The row and validation commands were tested through saved K2 rules. Deferred attachment rules still need verification on an installed build.
 
 ## Linked dropdowns
 
@@ -92,7 +103,7 @@ We tested RC11 in private Edge sessions on **K2 5.1022.26349.2**. The demo was u
 | Image | Supported | Static Picture from the row template, including its alternative text |
 | Hyperlink | Partial | Use a read-only K2 Hyperlink in the Table with fixed text and a fixed HTTP or HTTPS address. |
 | Rich text | Partial | Basic formatting and lists in K2. Choose plain text for a [shared Nintex multiline field](https://help.nintex.com/en-US/nintex2019/5.1.1/sp2019/Forms/Controls/Controls.RepeatingSection.htm). |
-| Attachments per row | Partial | Upload and download through configured K2 buttons after the item has a key. Unlinking leaves the file in storage. |
+| Attachments per row | Partial | RC13 needs the item key before file selection. The working tree adds deferred selection with K2 rules. Unlinking leaves the file in storage. |
 | SQL request | Partial | Connect a SmartObject list or call a mapped method through a K2 Button |
 | Web request | Partial | Use a SmartObject that exposes the service. Direct HTTP calls are outside the control. |
 | Panel | Partial | Add another Table inside the row. Give it a heading and use rules to show, disable or highlight the group. |

@@ -96,9 +96,11 @@
         if(!this._loading&&!this._raisingRow&&this._isVisible&&this._isEnabled&&!this._isReadOnly)
           this._rows?.addRow();
       }
+      uploadAttachments(){return uploadPendingFiles(this)}
       execute(info){
         switch(info?.methodName){
           case "validateRows":return this.validateRows();
+          case "uploadAttachments":return this.uploadAttachments();
           case "addRow":return this.addRow();
           default:throw Error("Unknown repeating section method.");
         }

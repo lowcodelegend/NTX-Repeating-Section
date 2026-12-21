@@ -95,6 +95,10 @@ function attachRowFiles(c,f,notify){
   message.setAttribute("role","status");message.style.display="block";
   root.append(items);
   f.files=[];
+  // Queued File objects stay in the browser. The public Value only contains
+  // filenames confirmed by the storage method.
+  const queued=f.queued=[];
+  let boundKey;
   const scope=root.closest(".view,.panel")||root.closest(".root-table")?.parentElement||root;
   let fields=linkedFiles.get(scope);
   if(!fields)linkedFiles.set(scope,fields=new Set());
@@ -137,11 +141,24 @@ function attachRowFiles(c,f,notify){
       }
       items.append(li);
     }
-    if(!f.files.length)items.append(node("li","No attachments"));
+    for(const file of queued){
+      const li=node("li",file.name+" · Waiting for upload ");
+      const remove=editButton("Remove",()=>{
+        if(job||f.reviewing||root.closest("[inert]"))return;
+        const index=queued.indexOf(file);
+        if(index<0)return;
+        queued.splice(index,1);
+        if(!queued.length)boundKey=null;
+        message.textContent="";paint();notify();
+      });
+      remove.setAttribute("aria-label","Remove pending "+file.name);
+      li.append(remove);items.append(li);
+    }
+    if(!f.files.length&&!queued.length)items.append(node("li","No attachments"));
   }
   const source=c.source;
   function active(work){
-    if(job!==work||!root.isConnected||text(record)!==work.key)throw Error("Record changed. Check the files before saving.");
+    if(job!==work||!root.isConnected||text(record)!==work.key||work.staged&&f.reviewing)throw Error("Record changed. Check the files before saving.");
   }
   function choose(work){
     const input=document.getElementById(c.id+"_file-inputId");
@@ -161,8 +178,12 @@ function attachRowFiles(c,f,notify){
           active(work);
           const key=file.name.toLowerCase();
           if(file.name.trim()!==file.name)throw Error("Remove spaces at the start and end of the file name.");
-          if(fileNames(file.name).length!==1||Array.from(fields).some(field=>field.files.some(n=>n.toLowerCase()===key)))
+          if(fileNames(file.name).length!==1||Array.from(fields).some(field=>field.files.some(n=>n.toLowerCase()===key)||field.queued.some(q=>q.name.toLowerCase()===key)))
             throw Error("Choose a unique file name without semicolons.");
+          if(work.defer){
+            e.stopImmediatePropagation();e.preventDefault();input.value="";
+            queued.push(file);paint();
+          }
           finish(file.name);
         }catch(err){
           e.stopImmediatePropagation();e.preventDefault();input.value="";finish(null,err);
@@ -172,18 +193,33 @@ function attachRowFiles(c,f,notify){
       try{input.click()}catch(err){finish(null,err)}
     });
   }
-  async function run(existing){
-    if(job||(!existing&&f.reviewing)||root.closest("[inert]"))return;
+  if(cfg?.defer){
+    f.prepareFiles=()=>{
+      const key=text(record);
+      if(!key)throw Error("Return the new record key before uploading "+c.name+".");
+      if(boundKey&&boundKey!==key)throw Error("Record changed. Do not upload these files to a different item.");
+      if(f.reviewing||root.closest("[inert]")||job||fileJobs.has(source))
+        throw Error("Check that "+c.name+" is editable and ready.");
+      boundKey=key;
+      return async()=>{
+        while(queued.length)await run(null,queued[0]);
+      };
+    };
+  }
+  async function run(existing,staged){
     const key=text(record);
-    if(!key){message.textContent="Save the record and load its ID first.";return}
+    if(staged&&(key!==boundKey||job||f.reviewing||fileJobs.has(source)||!root.isConnected))
+      throw Error("Record or file field changed. Check "+c.name+".");
+    if(!staged&&(job||(!existing&&f.reviewing)||root.closest("[inert]")))return;
+    const defer=!key&&!existing&&cfg.defer;
+    if(!key&&!defer){message.textContent="Save the record and load its ID first.";return}
     if(fileJobs.get(source)?.uncertain){message.textContent="Reload before using this file field again.";return}
     if(fileJobs.has(source)){message.textContent="Finish the current file operation first.";return}
-    const work=job={key};
+    const work=job={key,defer,staged};
     fileJobs.set(source,work);
     f.pending=true;root.setAttribute("aria-busy","true");
     try{
-      setEditor(c,"");
-      text(names,existing||"");
+      if(!defer){setEditor(c,"");text(names,existing||"")}
       if(existing){
         message.textContent="Retrieving file…";
         await invokeMethod(download.id,90000);
@@ -193,8 +229,18 @@ function attachRowFiles(c,f,notify){
         message.textContent="";
       }else{
         message.textContent="Choose a file…";
-        const name=await choose(work);
+        const name=staged?.name||await choose(work);
         if(!name){message.textContent="";return}
+        if(defer){message.textContent="Keep this page open until the record and files are saved.";return}
+        if(staged){
+          // Replay through the native K2 input so K2 still validates and stages the file.
+          const input=document.getElementById(c.id+"_file-inputId");
+          if(!input||source._isControlChangeAllowed?.()===false)throw Error("K2 file selection is unavailable.");
+          const transfer=new DataTransfer();
+          transfer.items.add(staged);
+          input.files=transfer.files;
+          input.dispatchEvent(new Event("change",{bubbles:true}));
+        }
         message.textContent="Uploading "+name+"…";
         const start=Date.now();
         while(!readEditor(c)){
@@ -207,12 +253,14 @@ function attachRowFiles(c,f,notify){
         await invokeMethod(upload.id,90000);
         active(work);
         if(text(names)!==name)throw Error("Check the stored file name. No link was added.");
+        if(staged){queued.shift();if(!queued.length)boundKey=null}
         f.files.push(name);paint();
         message.textContent="File stored. Save to keep the row link.";
       }
     }catch(error){
       work.uncertain=!!error.uncertain;
       message.textContent=error.message;
+      if(staged)throw error;
     }finally{
       work.cancel?.();
       if(!work.uncertain)fileJobs.delete(source);
@@ -223,5 +271,39 @@ function attachRowFiles(c,f,notify){
   f.set=value=>{f.files=fileNames(value);paint()};
   f.read=()=>f.files.join(";");
   fields.add(f);
-  f.release=()=>{job?.cancel?.();fields.delete(f)};
+  f.release=()=>{job?.cancel?.();queued.length=0;fields.delete(f)};
+}
+
+
+// Trigger only from a K2 rule after a successful Create. A key change by
+// itself can also mean navigation to a different record.
+async function uploadPendingFiles(marker){
+  if(marker._uploading||marker._rowTemplate||!marker.isConnected)return;
+  const section=marker._rows;
+  let failure;
+  try{
+    if(!section||!marker.IsEnabled||marker.IsReadOnly)throw Error("The repeating section is not editable.");
+    if(!marker.Validate())
+      throw Error(marker._status?.textContent||"Check the repeating section.");
+    const fields=orderedRows(section).flatMap(row=>row.fields).filter(f=>f.queued?.length);
+    const jobs=fields.map(f=>f.prepareFiles());
+    marker._uploading=true;
+    section.host.inert=true;
+    for(const start of jobs){
+      if(section!==marker._rows||!marker.isConnected)return;
+      await start();
+    }
+  }catch(error){failure=error}
+  finally{
+    if(marker._uploading){
+      marker._uploading=false;
+      if(section===marker._rows){section.host.inert=false;section.sync()}
+    }
+  }
+  if(section!==marker._rows||!marker.isConnected)return;
+  const valid=section&&marker.Validate();
+  if(failure||!valid){
+    if(failure&&marker._status){marker._status.textContent=failure.message;marker._status.setAttribute("role","alert")}
+    raiseSectionEvent(marker,"AttachmentsFailed");
+  }else raiseSectionEvent(marker,"AttachmentsReady");
 }

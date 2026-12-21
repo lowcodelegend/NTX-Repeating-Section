@@ -612,6 +612,8 @@ test("file associations use names only and require distinct View helpers",()=>{
     return c;
  };
  assert.equal(link(storage).columns.length,1);
+ assert.equal(link({...storage,defer:true}).columns[0].storage.defer,true);
+ for(const bad of [{defer:"yes"},{defer:true,upload:""}])assert.throws(()=>link({...storage,...bad}),/storage/);
  for(const bad of [{record:"Name"},{download:"Store"},{record:""},{unlink:"on"},{upload:"",download:""}])
     assert.throws(()=>link({...storage,...bad}),/file|storage/i);
 });
@@ -753,8 +755,8 @@ test("Count rows summaries include blank rows and allow a zero-row section",()=>
 test("the original tag, Value and Changed stay available alongside row methods and events",()=>{
  const manifest=JSON.parse(read("../control/manifest.json"));
  assert.equal(manifest.tagName,"rsx-table-rows");assert.equal(manifest.valuePropertyID,"Value");
- assert.deepEqual(manifest.methods.map(m=>m.id),["addRow","validateRows"]);
- assert.deepEqual(manifest.events.map(e=>e.id),["Changed","RowAdded","RowRemoved","RowMoved","RowsValid","RowsInvalid"]);
+ assert.deepEqual(manifest.methods.map(m=>m.id),["addRow","validateRows","uploadAttachments"]);
+ assert.deepEqual(manifest.events.map(e=>e.id),["Changed","RowAdded","RowRemoved","RowMoved","RowsValid","RowsInvalid","AttachmentsReady","AttachmentsFailed"]);
  assert.match(src,/Validate\(\)\{/);
  assert.match(src,/execute\(info\)/);
 });
@@ -836,4 +838,84 @@ test("mapped Data Labels load XML and total row-local transfers or calculated va
    xml=c.serialize(rows,true);
    assert.match(xml,calculate?/>2\.50<\/LineTotal>/:/>4\.10<\/LineTotal>/);
  }
+});
+
+
+test("queued attachments follow row order, retry only failed files and never cross record keys",async()=>{
+ const {document,Event,AbortController}=new JSDOM('<div class="view"><input id="proof_file-inputId"></div>').window;
+ const node=(tag,text)=>{const el=document.createElement(tag);el.textContent=text||"";return el};
+ const scope=document.querySelector(".view"),input=document.querySelector("input");
+ const calls=[],events=[],controls={ID:{value:""},Name:{value:""},Upload:{id:"store"}};
+ let selected,staged,failOnce=true;
+ input.click=()=>{input.files=[{name:selected}];input.dispatchEvent(new Event("change"))};
+ Object.defineProperty(input,"files",{writable:true,value:[]});
+ input.addEventListener("change",()=>{staged=input.files[0].name});
+ const simulate=async()=>{
+   calls.push(staged);
+   if(failOnce&&staged==="second.txt"){failOnce=false;throw Error("Upload failed")}
+   controls.Name.value=staged;
+ };
+ const deps={document,node,AbortController,Event,
+   DataTransfer:class{files=[];items={add:file=>this.files.push(file)}},
+   localControl:(_,name)=>controls[name],buttonMethod:button=>button,
+   $:el=>({SFCTextBox:(_,key,...args)=>args.length?(el.value=args[0]):el.value}),
+   setEditor:()=>staged="",readEditor:()=>staged,invokeMethod:simulate,
+   raiseSectionEvent:(_,name)=>events.push(name)};
+ const {attach,upload}=new Function(...Object.keys(deps),read("../src/sections.js")+read("../src/row-content.js")+
+   ";return {attach:attachRowFiles,upload:uploadPendingFiles}")(...Object.values(deps));
+ const source={get_fileName:()=>staged},host=scope.appendChild(node("div"));
+ const section={rows:new Set(),host,sync(){}};
+ const marker={_rows:section,isConnected:true,IsEnabled:true,Validate:()=>true,_status:node("span")};
+ const field=()=>{
+   const row=host.appendChild(node("div"));row.dataset.line="1";
+   const f={el:row.appendChild(node("div"))};
+   attach({id:"proof",source,name:"Proof",storage:{record:"ID",fileName:"Name",upload:"Upload",defer:true}},f,()=>{});
+   f.set("");section.rows.add({row,fields:[f]});return f;
+ };
+ const a=field(),b=field();
+ const pick=async(f,name)=>{selected=name;f.el.querySelector(":scope > button[data-file-edit]").click();await Promise.resolve()};
+ await pick(a,"second.txt");await pick(b,"first.txt");await pick(a,"FIRST.txt");
+ assert.equal(a.queued.length,1);assert.equal(a.read(),"");assert.equal(staged,undefined);
+ await upload(marker);assert.deepEqual(calls,[]);assert.equal(events.at(-1),"AttachmentsFailed");
+ host.prepend(host.lastElementChild);controls.ID.value="10";
+ await Promise.all([upload(marker),upload(marker)]);
+ assert.deepEqual(calls,["first.txt","second.txt"]);
+ assert.equal(events.at(-1),"AttachmentsFailed");assert.equal(b.read(),"first.txt");assert.equal(a.read(),"");
+ controls.ID.value="11";await upload(marker);assert.equal(calls.length,2);
+ controls.ID.value="10";await upload(marker);assert.equal(events.at(-1),"AttachmentsReady");
+ assert.deepEqual(calls,["first.txt","second.txt","second.txt"]);
+ assert.equal(a.read(),"second.txt");assert.equal(a.queued.length,0);
+ controls.ID.value="";await pick(a,"discard.txt");
+ a.el.querySelector('[aria-label="Remove pending discard.txt"]').click();
+ assert.equal(a.queued.length,0);assert.equal(a.read(),"second.txt");
+ await pick(a,"removed-row.txt");a.release();assert.equal(a.queued.length,0);
+});
+
+test("a queued required file satisfies validation without exposing a filename or contents in XML",()=>{
+ const codec=new RowCodec("",JSON.stringify({fields:{Proof:{key:"Evidence",required:true,
+   storage:{record:"ID",fileName:"Name",upload:"Store",defer:true}}}}));
+ const f={name:"Proof",kind:"FilePostBack",read:()=>"",queued:[]};
+ codec.configure([f]);
+ const r={item:codec.add(),fields:[f],row:{querySelector:()=>null}};
+ assert.throws(()=>codec.serialize([r],true),/Complete Proof/);
+ f.queued.push({name:"receipt.txt",data:"private"});
+ assert.doesNotMatch(codec.serialize([r],true),/receipt|private/);
+});
+
+
+test("Designer suggests only unambiguous attachment actions for the selected field",()=>{
+ const detect=new Function(read("../src/settings.js")+";return attachmentRules")();
+ const rule=(name,a,b,out)=>`<Event Type="User" SourceType="Control" SourceName="${name}"><Name>OnClick</Name>
+   <Handler><Action Type="Execute" ExecutionType="Synchronous">
+   <Parameter SourceType="Control" SourceName="${a}" TargetType="ObjectProperty"/>
+   <Parameter SourceType="Control" SourceName="${b}" TargetType="ObjectProperty"/>
+   <Result SourceType="ObjectProperty" TargetType="Control" TargetName="${out}"/>
+   </Action></Handler></Event>`;
+ const upload=rule("Upload","Proof","ID","Name"),download=rule("Download","ID","Name","Proof");
+ const run=xml=>detect(new DOMParser().parseFromString("<View>"+xml+"</View>","application/xml"),
+    "Proof",["ID","Name"],["Upload","Download","Other"]);
+ assert.deepEqual(run(download+upload),{record:"ID",fileName:"Name",upload:"Upload",download:"Download"});
+ assert.equal(run(upload+rule("Other","ID","Proof","Name")),undefined);
+ assert.equal(run(upload.replace("Synchronous","Asynchronous")),undefined);
+ assert.equal(run(upload.replace("Proof","Other field")),undefined);
 });

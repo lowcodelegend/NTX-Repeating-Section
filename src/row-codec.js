@@ -144,7 +144,8 @@ class RowCodec {
       const names=[opt?.upload,opt?.download].filter(Boolean);
       if(source.kind!=="FilePostBack"||!opt||typeof opt!=="object"||!names.length||
          [opt.record,opt.fileName,...names].some(n=>typeof n!=="string"||!n.trim())||
-         opt.record===opt.fileName||col.default||Object.keys(opt).some(k=>!["record","fileName","upload","download","unlink"].includes(k))||
+         opt.record===opt.fileName||col.default||Object.keys(opt).some(k=>!["record","fileName","upload","download","unlink","defer"].includes(k))||
+         ("defer" in opt&&(typeof opt.defer!=="boolean"||opt.defer&&!opt.upload))||
          ("unlink" in opt&&typeof opt.unlink!=="boolean"))
         throw Error("Choose a record key, file name and storage rule for "+col.name+".");
       for(const n of [opt.fileName,...names]){
@@ -348,7 +349,7 @@ class RowCodec {
           const needed=!!(c.required||effect.require||c.requiredWhen&&matches(c.requiredWhen));
           (f.input||f.el.querySelector("textarea")||f.el).setAttribute("aria-required",String(needed));
           box.querySelector("small")?.classList.toggle("required",needed);
-          if((c.requiredWhen||effect.require)&&needed&&!values.get(c.name).trim())errors.push("Complete "+(c.caption||c.name)+" on row "+(r.row.dataset?.position||r.row.dataset?.line));
+          if((c.requiredWhen||effect.require)&&needed&&!values.get(c.name).trim()&&!f.queued?.length)errors.push("Complete "+(c.caption||c.name)+" on row "+(r.row.dataset?.position||r.row.dataset?.line));
         }
       }
     }
@@ -405,7 +406,7 @@ class RowCodec {
         }
         if(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uD800-\uDFFF\uFFFE\uFFFF]/u.test(v))
           throw Error("Unsupported XML character in "+c.name);
-        if(required&&!v.trim())throw Error("Complete "+(c.caption||c.name)+" on row "+(r.row.dataset?.position||r.row.dataset?.line));
+        if(required&&!v.trim()&&!f.queued?.length)throw Error("Complete "+(c.caption||c.name)+" on row "+(r.row.dataset?.position||r.row.dataset?.line));
         if(c.unique&&v.trim()){
           const key=v.trim().toLowerCase();
           if(!seen.has(c.name))seen.set(c.name,new Set());

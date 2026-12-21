@@ -52,6 +52,14 @@
     {
       "id": "RowsInvalid",
       "displayname": "Rows failed validation"
+    },
+    {
+      "id": "AttachmentsReady",
+      "displayname": "Attachments ready"
+    },
+    {
+      "id": "AttachmentsFailed",
+      "displayname": "Attachment upload failed"
     }
   ],
   "properties": [
@@ -101,6 +109,12 @@
     {
       "id": "validateRows",
       "displayname": "Validate rows",
+      "returnType": "None",
+      "parameters": []
+    },
+    {
+      "id": "uploadAttachments",
+      "displayname": "Upload pending attachments",
       "returnType": "None",
       "parameters": []
     }
