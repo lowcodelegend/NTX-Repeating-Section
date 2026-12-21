@@ -150,7 +150,10 @@ test("multiply the unrounded rate then round each extended amount to cents",()=>
  assert.equal(codec.productCents("1","12.345"),1235);
  assert.equal(codec.productCents("1","1.005"),101);
  assert.equal(codec.productCents("1","1.004999"),100);
- assert.ok(Number.isNaN(codec.productCents("1","1.0000001")));
+ assert.equal(codec.productCents("1","1.0000001"),100);
+ assert.equal(codec.productCents("-1.5","0.67"),-101);
+ assert.equal(codec.productCents("0.67","1.5"),101);
+ assert.ok(Number.isNaN(codec.productCents("1","1."+"0".repeat(29))));
 });
 
 
@@ -277,6 +280,46 @@ function designerFixture(){
  marker._refresh=()=>{displayed=marker._schema};
  return {open,marker,view,root,values,Event,get displayed(){return displayed}};
 }
+test("Designer offers native products directly in totals and retains XML mappings",()=>{
+ for(const existing of [true,false]){
+   const {open,marker,view,root,values,Event}=designerFixture();
+   const controls=[{name:"Amount",widget:"SFCTextBox",kind:"TextBox",inferred:"System.Double"},
+     {name:"Qty",widget:"SFCTextBox",kind:"TextBox",inferred:"System.Int32"},
+     {name:"LineTotal",widget:"SFCLabel",kind:"DataLabel",hasExpression:true,product:["Amount","Qty"]}];
+   if(existing)values.RowSchema=JSON.stringify({fields:{Amount:{key:"Price",type:"System.String"},Qty:"Quantity"}});
+   open(marker,{id:"x"},view,{buttons:[],outputs:[],controls});
+   const click=text=>Array.from(root.querySelectorAll("button")).find(b=>b.textContent===text).click();
+   const field=name=>Array.from(root.querySelectorAll("label")).find(l=>l.textContent===name).querySelector("input");
+   click("+ Add total");field("Name").value="Total";field("Name").dispatchEvent(new Event("input"));
+   field("LineTotal").click();click("Apply changes");
+   assert.equal(root.querySelector("dialog"),null);
+   const cfg=JSON.parse(values.RowSchema);
+   assert.deepEqual(cfg.summaries[0].fields,["LineTotal"]);
+   assert.deepEqual(cfg.fields.LineTotal.product,["Amount","Qty"]);
+   assert.equal(cfg.fields.LineTotal.allowMissing,true);
+   assert.deepEqual(cfg.fields.Amount,existing?{key:"Price",type:"System.String"}:{key:"Amount",type:"System.Double",scale:2});
+   assert.deepEqual(cfg.fields.Qty,existing?"Quantity":{key:"Qty",type:"System.Int32"});
+ }
+});
+test("native products accept either order, numeric Text Boxes and fractional quantities",()=>{
+ for(const a of ["System.Int32","System.Double","System.Decimal","System.String"])
+ for(const b of ["System.Int32","System.Double","System.Decimal","System.String"]){
+   const fields={Amount:{key:"Amount",type:a},Qty:{key:"Qty",type:b},
+     LineTotal:{key:"LineTotal",type:"System.Double",allowMissing:true,product:["Amount","Qty"]}};
+   const c=new RowCodec("",JSON.stringify({fields,summaries:[{name:"Total",fields:["LineTotal"]}]}));
+   const amount=a==="System.Int32"?"2":"0.67",qty=b==="System.Int32"?"3":"1.5";
+   const cents=amount==="2"?(qty==="3"?600:300):(qty==="3"?201:101);
+   const controls=[{name:"Amount",widget:"SFCTextBox",read:()=>amount},{name:"Qty",widget:"SFCTextBox",read:()=>qty},
+     {name:"LineTotal",widget:"SFCLabel",el:{textContent:String(Number(amount)*Number(qty))}}];
+   c.configure(controls);
+   const rows=[1,2].map(()=>({item:c.add(),fields:controls,row:{querySelector:()=>null}}));
+   assert.equal(c.present(rows,true).summaries[0].value,2*cents);
+   const xml=c.serialize(rows,true);
+   assert.equal(new DOMParser().parseFromString(xml,"application/xml").querySelector("LineTotal").textContent,(cents/100).toFixed(2));
+   controls[1].read=()=>"oops";
+   assert.throws(()=>c.serialize(rows,true),/Qty.*LineTotal.*row 1/);
+ }
+});
 test("Designer maps a plain Data Label before a calculation exists and offers it for totals",()=>{
  const {open,marker,view,root,values,Event}=designerFixture();
  const controls=[{name:"LineTotal",kind:"DataLabel",widget:"SFCLabel",inferred:"System.String",product:[]}];

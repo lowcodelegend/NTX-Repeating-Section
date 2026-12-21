@@ -116,6 +116,17 @@ function openSettings(marker,wrapper,view,{controls,outputs,buttons,viewNames=ou
     if(c.inferred==="System.Double")result.scale=2;
     return result;
   };
+  const nativeProduct=c=>c.kind==="DataLabel"&&c.product?.length===2?c.product:null;
+  const mapProduct=c=>{
+    const product=nativeProduct(c),old=fields[c.name];
+    const existing=typeof old==="string"?{key:old}:old;
+    fields[c.name]={key:c.name.replace(/\s+/g,"_"),...(!existing&&{allowMissing:true}),...existing,
+      type:existing?.type==="System.Decimal"?"System.Decimal":"System.Double",product};
+    for(const name of product){
+      const source=rowInputs.find(f=>f.name===name);
+      if(source&&!fields[name])fields[name]=infer(source);
+    }
+  };
   const node=(parent,tag,text,cls)=>{
     const el=document.createElement(tag);
     if(text!=null)el.textContent=text;
@@ -317,20 +328,20 @@ function openSettings(marker,wrapper,view,{controls,outputs,buttons,viewNames=ou
     if(!Object.hasOwn(fields,c.name)){
       const g=group(label?"Display only":"Automatic mapping");
       node(main,"p",label?"Customize this label to save a row value, calculate it or include it in a total.":"XML field name: "+defaultKey+". Existing types are inherited from the XML.");
-      const product=label&&c.product?.length===2?c.product:null;
+      const product=nativeProduct(c);
       if(label&&c.hasExpression&&!product){
         node(main,"p","Remove the native expression to use a section formula. Native calculations support multiplication of two row controls.");
         return;
       }
       action(g,product?"Map calculated value":"Customize field",()=>{
-        fields[c.name]=product?{key:defaultKey,type:"System.Double",product}:infer(c);
-        if(product)for(const name of product){
-          const source=controls.find(f=>f.name===name);
-          if(source&&!fields[name])fields[name]=infer(source);
-        }
+        if(product)mapProduct(c);
+        else fields[c.name]=infer(c);
         show(c);
       },"secondary");
       return;
+    }
+    if(nativeProduct(c)&&!calculated&&!fields[c.name]?.formula){
+      action(main,"Map calculated value",()=>{mapProduct(c);show(c)},"secondary");
     }
     if(typeof fields[c.name]==="string"){
       node(main,"p","Current XML name: "+fields[c.name]);
@@ -343,10 +354,8 @@ function openSettings(marker,wrapper,view,{controls,outputs,buttons,viewNames=ou
     if(!calculated&&["TextBox","TextArea","DropDown","DataLabel"].includes(c.kind))pick(g,obj,"type","Stored type",[
       ["System.String","Text"],["System.Int32","Whole number"],["System.Double","Number"],["System.Decimal","Decimal"]
     ],"Inherit from XML").addEventListener("change",()=>{
-      if(label){
-        if(["System.Double","System.Decimal"].includes(obj.type))obj.scale??=2;
-        else delete obj.scale;
-      }
+      if(["System.Double","System.Decimal"].includes(obj.type))obj.scale??=2;
+      else if(label||obj.type==="System.String")delete obj.scale;
       show(c);
     });
     if(c.kind==="HTMLEditor"){
@@ -370,7 +379,9 @@ function openSettings(marker,wrapper,view,{controls,outputs,buttons,viewNames=ou
     }
     edit(flags,obj,"allowMissing","Allow older rows without this field",check);
     if(calculated){
-      node(main,"p","Native calculation: "+(obj.product||[]).join(" × "));
+      node(main,"p","Native calculation: "+(obj.product||[]).join(" × ")+". Both inputs can contain decimals. Each result is rounded to two decimal places.");
+      if(nativeProduct(c)&&c.product.some((n,i)=>n!==obj.product[i]))
+        action(main,"Update calculation from K2",()=>{mapProduct(c);show(c)},"secondary");
       const style=group("Highlight");
       edit(style,obj,"highlightAt","At or above",numeric);
       edit(style,obj,"notice","Message");
@@ -476,9 +487,15 @@ function openSettings(marker,wrapper,view,{controls,outputs,buttons,viewNames=ou
     if(!total.count){
       edit(g,total,"integer","Whole number",check);
       const from=group("Sum these fields","checks");
-      const available=names.filter(n=>fields[n]?.product||["System.Double","System.Int32","System.Decimal"].includes(fields[n]?.type));
-      for(const name of available)
-        input(from,name,total.fields.includes(name),v=>{total.fields=v?[...total.fields,name]:total.fields.filter(n=>n!==name)},check);
+      const available=rowInputs.filter(c=>nativeProduct(c)||fields[c.name]?.product||
+        ["System.Double","System.Int32","System.Decimal"].includes(fields[c.name]?.type));
+      for(const c of available){
+        const name=c.name;
+        input(from,name,total.fields.includes(name),v=>{
+          if(v&&nativeProduct(c)&&!fields[name]?.formula)mapProduct(c);
+          total.fields=v?[...total.fields,name]:total.fields.filter(n=>n!==name);
+        },check);
+      }
       node(main,"p",available.length?"Choose whole numbers, prices with up to two decimal places, or calculated amounts.":"No numeric fields yet. Select a field on the left, choose Customize field and set Stored type to Number. Then return here to select it.");
     }else node(main,"p","Counts every row in this section, including rows with blank fields.");
     const notice=group("Threshold and balance");

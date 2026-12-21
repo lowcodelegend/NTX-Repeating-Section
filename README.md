@@ -13,6 +13,12 @@ This control adds Nintex Forms for SharePoint style repeating sections to K2. No
 
 If you're migrating a Nintex form for SharePoint, the [LowCodeLegend AI K2 skill](https://github.com/lowcodelegend/Nintex-K2-Skill) can help you rebuild a Nintex form in K2 SmartForms and use this control for its repeating sections. Give it the original form definition and a sample item.
 
+## Native multiplication in the working tree
+
+For a K2 Data Label with a native expression such as `Amount * Qty`, open **Configure → Add total** and tick the label under **Sum these fields**. The control maps the calculation automatically. Either input can be a whole number or decimal. Text Boxes containing numeric values can keep their existing XML types. Each row is rounded to two decimal places before summing.
+
+RC12 still requires a whole number first and a rate second. The changes above are pending deployment.
+
 ## Data Label totals in RC12
 
 In **Configure**, select a Data Label and choose **Customize field → Stored type → Number**. Use two decimal places for currency. Under **Add total**, select the label in **Sum these fields**. You can set this up before the calculation exists.

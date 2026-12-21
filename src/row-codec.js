@@ -189,8 +189,15 @@ class RowCodec {
     if(this.summaries.some(s=>outputs.has(s.limit)))throw Error("A summary limit cannot be an output.");
     this.caption=name=>this.columns.find(c=>c.name===name)?.caption??name;
     for(const col of this.columns)if(col.product){
-      const [a,b]=col.product.map(n=>this.columns.find(c=>c.name===n));
-      if(a?.type!=="System.Int32"||!Number.isInteger(b?.scale)||b.scale<2||b.scale>6||b.product||a.product)throw Error("Product needs an integer and a rate with 2 to 6 decimal places.");
+      for(const name of col.product){
+        const input=this.columns.find(c=>c.name===name);
+        const control=controls.find(c=>c.name===name);
+        const numeric=["System.Int32","System.Double","System.Decimal"].includes(input?.type);
+        // A Text Box may store numbers as strings in existing Nintex XML.
+        const numericText=input?.type==="System.String"&&control?.widget==="SFCTextBox";
+        if(!input||input.product||input.formula||!(numeric||numericText))
+          throw Error("For "+col.name+", choose a numeric row input instead of "+name+".");
+      }
     }
     if(!names.size||Object.keys(this.mapping).some(n=>!names.has(n)))throw Error("Check row editor names in the schema.");
     if(this.rules.length||this.columns.some(c=>"formula" in c))this.logic=new RowLogic(this,controls);
@@ -258,13 +265,22 @@ class RowCodec {
     if(f.widget==="textbox")return f.el.querySelector("textarea").value;
     return String($(f.el).SFCTextBox("option","text")??"");
   }
-  productCents(quantity,rate){
-    // Multiply before rounding. Keep decimal ties exact even for fractional cents.
-    const match=/^(-?)(\d{1,18})(?:\.(\d{1,6}))?$/.exec(rate||"0");
-    if(!match||!Number.isSafeInteger(Number(quantity)))return NaN;
-    const scaled=BigInt(match[2]+(match[3]||"").padEnd(6,"0"));
-    const raw=BigInt(Number(quantity))*scaled*(match[1]?-1n:1n);
-    return Number((raw+(raw<0n?-5000n:5000n))/10000n);
+  productCents(left,right){
+    // Keep both factors exact until rounding the line amount, including negative ties.
+    try{
+      const amount=Amount.from(left).op("*",right).fixed(2);
+      return Number(amount.replace(".",""));
+    }catch{return NaN}
+  }
+  checkedProduct(column,values,row){
+    const factors=column.product.map(name=>{
+      const value=values.get(name);
+      try{return Amount.from(value)}
+      catch{throw Error("Enter a number in "+name+" for "+column.name+" on row "+row+".")}
+    });
+    const cents=this.productCents(...factors);
+    if(!Number.isSafeInteger(cents))throw Error(column.name+" exceeds the supported range on row "+row+".");
+    return cents;
   }
   present(rows,includeSums=false){
     if(!includeSums&&!this.logic&&!this.columns.some(c=>c.visibleWhen||c.enabledWhen||c.requiredWhen||c.required||c.highlightAt!==undefined))return null;
@@ -353,24 +369,28 @@ class RowCodec {
     const root=this.doc.documentElement.cloneNode(true);
     const output=Array.from(root.children).find(e=>e.nodeName==="Items");
     output.replaceChildren();
+    let position=0;
     for(const r of rows){
+      position++;
       const item=r.item.cloneNode(true);
       const result=calculation?.results.get(r);
       const values=result?.values||new Map(this.columns.filter(c=>!c.product).map(c=>[c.name,this.read(r.fields.find(f=>f.name===c.name))]));
+      const products=new Map();
       for(const product of this.columns.filter(c=>c.product)){
-        const [a,b]=product.product.map(n=>values.get(n));
-        values.set(product.name,(this.productCents(a,b)/100).toFixed(2));
+        const cents=this.checkedProduct(product,values,position);
+        products.set(product.name,cents);
+        values.set(product.name,new Amount(BigInt(cents),100n).fixed(2));
       }
       for(const c of this.columns){
         const f=r.fields.find(f=>f.name===c.name);
         let v=values.get(c.name);
         if(c.product){
-          const [a,b]=c.product.map(n=>values.get(n));
-          const cents=this.productCents(a,b);
-          if(!Number.isSafeInteger(cents))throw Error("Invalid product for "+c.name);
-          if(commit&&(!f.el.textContent.trim()||Math.round(Number(f.el.textContent.replaceAll(",",""))*100)!==cents))
-            throw Error("Check the calculated value for "+c.name);
-          v=(cents/100).toFixed(2);
+          const cents=products.get(c.name);
+          if(commit){
+            const shown=f.el.textContent.trim().replaceAll(",","");
+            if(!shown||this.productCents(shown,"1")!==cents)
+              throw Error("Check the calculated value for "+c.name+" on row "+position+".");
+          }
           const sum=(totals.get(c.name)??0)+cents;
           if(!Number.isSafeInteger(sum))throw Error("Total exceeds the supported range.");
           totals.set(c.name,sum);
