@@ -34,7 +34,7 @@ function connectSummaries(marker,codec,refresh){
     const parts=[];
     values.forEach(({def,value},i)=>{
       const {output,limit}=bindings[i];
-      const text=(value/100).toFixed(def.integer?0:2);
+      const text=(value/100).toFixed(def.integer||def.count?0:2);
       if(output){
         const box=$(output);
         output.readOnly=true;

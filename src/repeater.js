@@ -40,10 +40,10 @@ function startRepeater(marker){
     return !error;
   }
   marker.redraw=()=>{
+    marker._loading=true;
     marker._releaseSummaries?.();
     marker._rows?.destroy();
     marker._rows=null;
-    marker._loading=true;
     marker.validate=()=>false;
     try{
       const schema=marker.RowSchema;
@@ -52,17 +52,18 @@ function startRepeater(marker){
       function flush(commit){
         if(flushing||marker._loading||!marker._rows)return false;
         const {rows,host}=marker._rows;
-        const byRow=new Map(Array.from(rows,r=>[r.row,r]));
-        const ordered=Array.from(host.querySelectorAll("[data-line]"),el=>byRow.get(el));
         try{
+          const ordered=orderedRows(marker._rows);
           flushing=true;
           if(schema!==marker.RowSchema)throw Error("Row schema changed. Reload the section before saving.");
           if(ordered.length!==rows.size||ordered.length!==codec.items.children.length||ordered.some(r=>!r))throw Error("Inconsistent row layout.");
           codec.assignChoices(ordered);
+          changedMethods(ordered);
+          readyRows(ordered);
           const state=codec.present(ordered,!!update);
           if(update)update(state.summaries);
           if(state?.errors.length)throw Error(state.errors.join(". "));
-          const xml=codec.serialize(ordered,commit);
+          const xml=codec.serialize(ordered,commit,state?.calculation);
           if(!status())return false;
           if(xml!==marker._value){
             marker._value=xml;

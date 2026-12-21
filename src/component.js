@@ -2,6 +2,22 @@
 (function () {
   "use strict";
 
+  // Keep the manifest IDs for DOM consumers. K2 5.1022 can bind a
+  // Designer rule to the display name instead. Notify that name only
+  // for an exact binding on this instance, including its Form prefix.
+  const eventLabels=/* EVENT_LABELS */{};
+  function raiseSectionEvent(control,id){
+    control.dispatchEvent(new Event(id));
+    const label=eventLabels[id];
+    if(!label||label===id||!control.isConnected||!control.id||typeof formBindingXml==="undefined")return;
+    for(const binding of formBindingXml?.getElementsByTagName("Event")||[]){
+      if(binding.getAttribute("SourceID")===control.id&&binding.querySelector("Name")?.textContent===label){
+        control.dispatchEvent(new Event(label));
+        break;
+      }
+    }
+  }
+
   function starterChanged(control, property) {
     if (window.K2 && typeof window.K2.RaisePropertyChanged === "function") {
       window.K2.RaisePropertyChanged(control, property);
@@ -55,9 +71,43 @@
       get TabIndex() { return this._tabIndex; }
       set TabIndex(value) { this._tabIndex = value == null ? "0" : String(value); this._rows?.sync(); starterChanged(this, "TabIndex"); }
 
+      // K2's inline validation tooltip receives the component itself and uses
+      // these jQuery methods for styling and positioning. Keep this bridge
+      // local to this element. It never changes a K2 or jQuery prototype.
+      attr(...args){return window.jQuery(this).attr(...args)}
+      addClass(name){return window.jQuery(this).addClass(name)}
+      removeClass(name){return window.jQuery(this).removeClass(name)}
+      offset(){return window.jQuery(this).offset()}
+      outerWidth(){return window.jQuery(this).outerWidth()}
+      outerHeight(){return window.jQuery(this).outerHeight()}
+      // The K2 validation adapter calls Validate, while a configured control
+      // method is dispatched by name. Only the explicit method raises events.
+      Validate(){
+        if(this._loading||this._rowTemplate||!this.isConnected)return false;
+        try{return this.validate?.()===true}catch{return false}
+      }
+      validateRows(){
+        if(this._reporting||this._rowTemplate||!this.isConnected)return;
+        this._reporting=true;
+        try{raiseSectionEvent(this,this.Validate()?"RowsValid":"RowsInvalid")}
+        finally{this._reporting=false}
+      }
+      addRow(){
+        if(!this._loading&&!this._raisingRow&&this._isVisible&&this._isEnabled&&!this._isReadOnly)
+          this._rows?.addRow();
+      }
+      execute(info){
+        switch(info?.methodName){
+          case "validateRows":return this.validateRows();
+          case "addRow":return this.addRow();
+          default:throw Error("Unknown repeating section method.");
+        }
+      }
       connectedCallback(){
         super.connectedCallback();
-        if(this._rows || this._timer)return;
+        // An inner marker is a template. Its owning row creates the live editors.
+        this._rowTemplate=nestedTemplate(this);
+        if(this._rows||this._timer||this._rowTemplate)return;
         const root=this.shadowRoot||this.attachShadow({mode:"open"});
         const status=document.createElement("div");
         status.setAttribute("role","status");
@@ -85,6 +135,10 @@
         this._releaseSummaries?.();
         this._guard?.abort();this._guard=null;this.validate=null;this._listeners?.abort();clearTimeout(this._flush);this.redraw=null;this._rows?.destroy();this._rows=null;
         this._status?.remove();
+        if(this.id){
+          const tip=this.ownerDocument.getElementById(this.id+"_Tooltip");
+          if(tip?.matches(".tooltip.validation"))tip.remove();
+        }
         super.disconnectedCallback();
       }
       attributeChangedCallback(name,oldValue,newValue){

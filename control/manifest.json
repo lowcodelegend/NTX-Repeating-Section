@@ -32,6 +32,26 @@
     {
       "id": "Changed",
       "displayname": "Changed"
+    },
+    {
+      "id": "RowAdded",
+      "displayname": "Row added"
+    },
+    {
+      "id": "RowRemoved",
+      "displayname": "Row removed"
+    },
+    {
+      "id": "RowMoved",
+      "displayname": "Row moved"
+    },
+    {
+      "id": "RowsValid",
+      "displayname": "Rows passed validation"
+    },
+    {
+      "id": "RowsInvalid",
+      "displayname": "Rows failed validation"
     }
   ],
   "properties": [
@@ -69,6 +89,20 @@
       "type": "string",
       "initialvalue": "",
       "changesdisplay": true
+    }
+  ],
+  "methods": [
+    {
+      "id": "addRow",
+      "displayname": "Add a row",
+      "returnType": "None",
+      "parameters": []
+    },
+    {
+      "id": "validateRows",
+      "displayname": "Validate rows",
+      "returnType": "None",
+      "parameters": []
     }
   ]
 }

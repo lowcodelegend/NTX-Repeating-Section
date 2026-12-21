@@ -8,22 +8,34 @@ function templateInfo(view,wrapper){
   const rest=items.slice(items.indexOf(wrapper)+1);
   const table=rest.find(el=>type(el)==="Table");
   if(table&&rest.length!==1)throw Error("Place all template controls inside the Table.");
-  const controls=(table?Array.from(table.querySelectorAll(".controlwrapper")):rest)
-    .filter(el=>type(el)!=="Label").map(el=>{
+  const own=table?templateDescendants(table):rest;
+  const groups=own.filter(el=>type(el)==="Table").map(name);
+  const controls=own.filter(el=>!["Label","Picture","Hyperlink","Table"].includes(type(el))).map(el=>{
       const kind=type(el),data=(get(el,"DataType")||"").toLowerCase();
       const widget={TextBox:"SFCTextBox",DataLabel:"SFCLabel",TextArea:"textbox"}[kind];
-      if(!widget&&!["Calendar","DropDown"].includes(kind))throw Error("Unsupported template control: "+kind);
+      const simpleComponent=isComponentTag(kind)&&!!el.querySelector(kind);
+      if(!simpleComponent&&!widget&&!["Button","Calendar","DropDown","CheckBox","RadioButtonList","MultiSelectCheckBox","MultiSelect","Picker","FilePostBack","HTMLEditor","rsx-table-rows"].includes(kind))throw Error("Unsupported template control: "+kind);
       const expr=get(el,"ControlExpression");
+      if(simpleComponent&&(expr||get(el,"DataSourceType")))throw Error("Use an unbound text component for "+name(el)+".");
       const expression=Array.from(view.viewDefinitionXML.querySelectorAll("Expression")).find(e=>e.getAttribute("ID")===expr);
       const product=Array.from(expression?.querySelectorAll("Multiply > Item")||[],x=>x.getAttribute("SourceName"));
-      const choices=kind==="DropDown"?JSON.parse(get(el,"FixedListItems")||"[]").map(x=>String(x.value)):[];
-      const inferred=kind==="Calendar"?"System.DateTime":data==="number"?"System.Int32":data==="decimal"?"System.Double":"System.String";
+      const lookup=["DropDown","MultiSelect"].includes(kind)&&get(el,"DataSourceType")==="SmartObject";
+      const choices=kind==="CheckBox"?["True","False"]:["DropDown","RadioButtonList","MultiSelectCheckBox"].includes(kind)&&!lookup?JSON.parse(get(el,"FixedListItems")||"[]").map(x=>String(x.value)):[];
+      const inferred=kind==="CheckBox"?"System.Boolean":kind==="Calendar"?"System.DateTime":data==="number"?"System.Int32":data==="decimal"?"System.Double":"System.String";
       if(!name(el))throw Error("Name each row control in Designer first.");
-      return {name:name(el),kind,widget,inferred,product,choices};
+      const source=lookup?Array.from(view.viewDefinitionXML.querySelectorAll('Source[ContextType="External"]')).find(s=>s.getAttribute("ContextID")===el.id):null;
+      const properties=Array.from(source?.querySelectorAll("Fields > Field")||[])
+        .filter(f=>!/^(file|image)$/i.test(f.getAttribute("DataType")))
+        .map(f=>[f.querySelector("FieldName")?.textContent,f.querySelector("FieldDisplayName")?.textContent])
+        .filter(([id])=>id).map(([id,name])=>[id,name||id]);
+      const time=kind==="Calendar"&&/^datetimepicker$/i.test(get(el,"CalendarPicker")||"");
+      return {name:name(el),kind,widget,inferred:simpleComponent?"System.String":inferred,product,choices,lookup,properties,time,simpleComponent};
     });
-  const peers=Array.from(view.element[0].querySelectorAll(".controlwrapper")).filter(el=>!table?.contains(el)&&!rest.includes(el));
+  const peerControls=Array.from(view.element[0].querySelectorAll(".controlwrapper"));
+  const rowTables=peerControls.filter(el=>type(el)==="Table"&&Array.from(el.parentElement.children).some(x=>type(x)==="rsx-table-rows"));
+  const peers=peerControls.filter(el=>!rowTables.some(t=>t.contains(el))&&!rest.includes(el));
   const outside=kind=>peers.filter(el=>type(el)===kind).map(name).filter(Boolean);
-  return {controls,outputs:outside("TextBox"),buttons:outside("Button")};
+  return {controls,groups,nested:rowTables.some(t=>t.contains(wrapper)),outputs:outside("TextBox"),buttons:outside("Button"),viewNames:["TextBox","CheckBox","DropDown"].flatMap(outside)};
 }
 
 function applySettings(view,wrapper,changes){
@@ -73,7 +85,7 @@ function addSettings(marker,wrapper){
   };
 }
 
-function openSettings(marker,wrapper,view,{controls,outputs,buttons}){
+function openSettings(marker,wrapper,view,{controls,outputs,buttons,viewNames=outputs,groups=[],nested=false}){
   // Change Control can leave a newly created marker detached from property updates.
   // Read Designer's model and mirror accepted values without raising a second change.
   const sync=()=>{
@@ -88,12 +100,17 @@ function openSettings(marker,wrapper,view,{controls,outputs,buttons}){
   try{draft=JSON.parse(original||"{}")}catch{throw Error("Correct the invalid Row schema in Properties before configuring.")}
   if(!draft||typeof draft!=="object"||Array.isArray(draft))throw Error("Check Row schema in Properties.");
   const fields=Object.assign(Object.create(null),draft.fields||{});
-  const totals=draft.summaries||[];
+  const totals=draft.summaries||[],rules=draft.rules||[];
+  const panels=groups.map(table=>draft.groups?.find(g=>g.table===table)||{table});
+  if(!Array.isArray(rules)||rules.some(r=>!r||typeof r!=="object")||draft.actions&&!Array.isArray(draft.actions))
+    throw Error("Check the configured rules and actions.");
   if(!Array.isArray(totals)||totals.some(t=>!t||!Array.isArray(t.fields))||
     Object.values(fields).some(f=>typeof f!=="string"&&(!f||typeof f!=="object"||Array.isArray(f))))
     throw Error("Check the field or total definitions in Row schema.");
-  const saves=new Set(originalButtons.split(";").map(n=>n.trim()).filter(Boolean));
-  const names=controls.map(c=>c.name);
+  const saves=new Set(nested?[]:originalButtons.split(";").map(n=>n.trim()).filter(Boolean));
+  const rowInputs=controls.filter(c=>c.kind!=="Button");
+  const names=rowInputs.map(c=>c.name);
+  const actions=controls.filter(c=>c.kind==="Button");
   const infer=c=>{
     const result={key:c.name.replace(/\s+/g,"_"),type:c.inferred};
     if(c.inferred==="System.Double")result.scale=2;
@@ -129,10 +146,20 @@ function openSettings(marker,wrapper,view,{controls,outputs,buttons}){
       if(main.querySelector(":invalid")){main.querySelector(":invalid").reportValidity();return}
       if(Object.keys(fields).length)draft.fields=fields;else delete draft.fields;
       if(totals.length)draft.summaries=totals;else delete draft.summaries;
+      if(rules.length)draft.rules=rules;else delete draft.rules;
+      const configured=panels.filter(p=>p.heading||p.border);
+      if(configured.length)draft.groups=configured;else delete draft.groups;
       const schema=Object.keys(draft).length?JSON.stringify(draft):"";
       const codec=new RowCodec("",schema);
-      if(controls.length)codec.configure(controls);
-      else if(totals.length||draft.fields)throw Error("Add the missing row controls first.");
+      if(controls.length)codec.configure(controls,groups);
+      else if(totals.length||draft.fields||rules.length||draft.actions?.length)throw Error("Add the missing row controls first.");
+      for(const key of codec.logic?.external||[])if(!viewNames.includes(key))throw Error("Missing View input "+key+".");
+      for(const col of codec.columns||[])if(col.storage){
+        const {record,fileName,upload,download}=col.storage;
+        if(![record,fileName].every(n=>outputs.includes(n))||[upload,download].some(n=>n&&(!buttons.includes(n)||saves.has(n))))
+          throw Error("Use separate storage buttons and Text Boxes outside the section.");
+      }
+      if(nested&&totals.some(t=>t.output))throw Error("Clear the View output on the inner total. Each parent has its own total.");
       for(const total of totals)for(const key of ["output","limit"])
         if(total[key]&&!outputs.includes(total[key]))throw Error("Check the host field for "+total.name);
       for(const name of saves)if(!buttons.includes(name))throw Error("Check the save button named "+name);
@@ -157,6 +184,7 @@ function openSettings(marker,wrapper,view,{controls,outputs,buttons}){
     }else if(options.check){
       el.type="checkbox";el.checked=!!value;wrap.insertBefore(el,caption);
     }else if(options.number){el.type="number";el.step=options.step||"any"}
+    else if(options.date){el.type=options.date;if(el.type==="datetime-local")el.step="1"}
     if(!options.check)el.value=value??"";
     if(options.placeholder)el.placeholder=options.placeholder;
     el.addEventListener(options.check||options.list?"change":"input",()=>{
@@ -173,8 +201,27 @@ function openSettings(marker,wrapper,view,{controls,outputs,buttons}){
     const limits=group("Row limits");
     edit(limits,draft,"min","Minimum rows",{...whole,placeholder:"1"});
     edit(limits,draft,"max","Maximum rows",{...whole,placeholder:"No limit"});
+    edit(limits,draft,"initialRows","Default rows",{...whole,placeholder:"Same as minimum"});
+    edit(limits,draft,"addText","Add button text",{placeholder:"+ Add line"});
     node(main,"p","Set the minimum to 0 to allow an empty section. Leave the maximum blank for no row limit.");
-    const unmapped=controls.filter(c=>c.kind!=="DataLabel"&&!Object.hasOwn(fields,c.name));
+    const modes=group("Row actions");
+    const access=[["new","New sections only"],["edit","Existing sections only"],["never","Never"]];
+    for(const [key,label] of [["allowAdd","Add rows"],["allowDelete","Remove rows"],["allowMove","Reorder rows"]])
+      pick(modes,draft,key,label,access,"Always");
+    node(main,"p","An empty source starts a new section. Loading saved XML uses existing-section settings. Row actions do not change permission to edit fields.");
+    const stripe=group("Appearance");
+    input(stripe,"Alternate row colour",!!draft.alternate,on=>{
+      if(on)draft.alternate="#e6f1fb";else delete draft.alternate;
+      show("section");
+    },check);
+    if(draft.alternate)edit(stripe,draft,"alternate","Even rows").type="color";
+    const css=node(main,"details");
+    node(css,"summary","CSS classes (optional)");
+    const options=node(css,"div",null,"three");
+    for(const [key,label] of [["sectionClass","Section"],["itemClass","Each row"],["alternateClass","Even rows"]])
+      edit(options,draft,key,label);
+    node(css,"p","Enter a class name from your site stylesheet, without the dot.");
+    const unmapped=rowInputs.filter(c=>!c.simpleComponent&&c.kind!=="DataLabel"&&!Object.hasOwn(fields,c.name));
     if(unmapped.length){
       const g=group("Automatic fields","stack");
       action(g,"Use K2 types for "+unmapped.length+" unmapped field"+(unmapped.length===1?"":"s"),()=>{
@@ -183,21 +230,90 @@ function openSettings(marker,wrapper,view,{controls,outputs,buttons}){
       },"secondary");
       node(main,"p","Review the suggested types before applying. Keep inherited types when existing records use different XML types.");
     }
-    const save=group("Validate before saving","stack");
-    for(const name of new Set([...buttons,...saves]))
-      input(save,name+(buttons.includes(name)?"":" (missing)"),saves.has(name),v=>v?saves.add(name):saves.delete(name),check);
-    node(main,"p",buttons.length?"Choose the buttons in this View that save the record. Leave load and cancel actions unchecked.":"Add native save buttons to the View to enable validation on click.");
+    if(nested){
+      node(main,"p","Choose the save buttons on the outer section. Saving checks all of its child rows.");
+    }else{
+      const save=group("Validate before saving","stack");
+      for(const name of new Set([...buttons,...saves]))
+        input(save,name+(buttons.includes(name)?"":" (missing)"),saves.has(name),v=>v?saves.add(name):saves.delete(name),check);
+      node(main,"p",buttons.length?"Choose the buttons in this View that save the record. Leave load and cancel actions unchecked.":"Add native save buttons to the View to enable validation on click.");
+    }
     if(!controls.length)node(main,"p","Drop native editors into the template, then reopen Configure.");
     for(const name of Object.keys(fields).filter(n=>!names.includes(n))){
       const row=group("Missing field · "+name);
       action(row,"Remove mapping",()=>{delete fields[name];show("section")});
     }
   }
+  function expression(label,value,set,condition,exclude){
+    const mapped=rowInputs.filter(f=>f.name!==exclude&&(f.kind!=="DataLabel"||fields[f.name]?.product)).map(f=>f.name);
+    return editExpression({node,main,input,action,names:mapped,viewNames},label,value,set,condition);
+  }
+  const ruleLabels=[["require","Require a field"],["hide","Hide a field"],["disable","Disable a field"],
+    ["highlight","Highlight a field"],["reject","Reject a row"],["rejectSection","Reject the section"]];
+  function rulePage(r){
+    node(main,"h2","Rule "+(rules.indexOf(r)+1));
+    const g=group("When the condition is true");
+    input(g,"Action",r.action,v=>{
+      r.action=v;
+      if(v==="rejectSection")delete r.field;else r.field??=names[0];
+      if(!v.startsWith("reject")&&v!=="highlight")delete r.message;
+      show(r);
+    },{list:ruleLabels});
+    const targets=names.slice();
+    if(["hide","disable","highlight"].includes(r.action))targets.push(...groups.map(n=>[n,"Group · "+n]));
+    if(r.action!=="rejectSection")pick(g,r,"field","Field",targets,"Select a field");
+    if(r.action?.startsWith("reject")||r.action==="highlight")
+      edit(g,r,"message","Message",{placeholder:r.action==="highlight"?"Optional":"Explain how to fix it"});
+    if(r.action==="rejectSection")node(main,"p","Use a total, count or other aggregate to evaluate the whole section, even when it has no rows.");
+    expression("Condition",r.when,v=>r.when=v,true);
+    action(main,"Remove rule",()=>{rules.splice(rules.indexOf(r),1);show("section")},"link");
+  }
+  function panelPage(panel){
+    node(main,"h2",panel.table);
+    const g=group("Layout group");
+    edit(g,panel,"heading","Group heading");
+    edit(g,panel,"border","Show border",check);
+    node(main,"p","The Table keeps these fields together in each row. To hide, disable or highlight the group, add a rule and choose this Table as the field.");
+  }
+  function method(c){
+    node(main,"h2",c.name);
+    node(main,"p","In Designer, give this Button one Click rule with a single synchronous Execute a SmartObject method action. Choose inputs and return values in this row. Return to separate Text Boxes or Text Areas.");
+    const g=group("Run the button rule");
+    const when=draft.actions?.find(a=>a.button===c.name)?.when;
+    const editable=rowInputs.filter(f=>["TextBox","DropDown","CheckBox"].includes(f.kind));
+    input(g,"Also run when this value changes",when,v=>{
+      const next=(draft.actions||[]).filter(a=>a.button!==c.name);
+      if(v)next.push({button:c.name,when:v});
+      put(draft,"actions",next.length?next:undefined);
+    },{list:[["","On click only"],...editable.map(f=>f.name)]});
+    node(main,"p","For automatic lookups, choose a method that only reads data. Use the selected control as a method input. Loading a saved value does not run the button rule. Clearing the selection clears the returned fields.");
+  }
   function field(c){
     node(main,"h2",c.name);
-    node(main,"p",c.kind+" · "+c.inferred.slice(7));
+    const hints={
+      CheckBox:"Stores a True or False value. Choose a default for new rows.",
+      Calendar:"Set Date or Date and Time in the Calendar's Picker Type property.",
+      Picker:"Use the SharePoint login name as the identifier. Turn off Save as XML. For several people, enable Allow Multiple and use a semicolon delimiter.",
+      MultiSelectCheckBox:"Choose a fixed list. Existing multiple choices are restored when the row opens.",
+      MultiSelect:"SmartObject choices store both the ID and the display text.",
+      "rsx-table-rows":"Open Configure on the inner section to change its columns and rules.",
+      HTMLEditor:"Use basic formatting and lists. Content with other formatting opens read-only.",
+      FilePostBack:"Names belong to the row. File storage belongs to the host."
+    };
+    node(main,"p",hints[c.kind]||c.kind+" · "+c.inferred.slice(7));
     const calculated=c.kind==="DataLabel";
     const defaultKey=c.name.replace(/\s+/g,"_");
+    if(c.simpleComponent){
+      node(main,"p","Use an unbound component with a text Value and a Changed event. Test each component before use. Custom properties, data sources and K2 rules on this control are outside the supported set.");
+      if(fields[c.name]?.componentTag!==c.kind){
+        action(main,"Repeat text value",()=>{
+          const old=fields[c.name];
+          fields[c.name]={...infer(c),...(typeof old==="string"?{key:old}:old),type:"System.String",componentTag:c.kind};
+          show(c);
+        },"secondary");
+        return;
+      }
+    }
     if(!Object.hasOwn(fields,c.name)){
       const g=group(calculated?"Display only":"Automatic mapping");
       node(main,"p",calculated?"To save a calculated value, use a native multiplication expression.":"XML field name: "+defaultKey+". Existing types are inherited from the XML.");
@@ -222,10 +338,22 @@ function openSettings(marker,wrapper,view,{controls,outputs,buttons}){
     const obj=fields[c.name],g=group("Field mapping");
     edit(g,obj,"caption","Display label",{placeholder:c.name});
     edit(g,obj,"key","XML field name");
-    if(c.kind!=="Calendar"&&!calculated)pick(g,obj,"type","Stored type",[
+    if(["TextBox","TextArea","DropDown"].includes(c.kind))pick(g,obj,"type","Stored type",[
       ["System.String","Text"],["System.Int32","Whole number"],["System.Double","Number"],["System.Decimal","Decimal"]
     ],"Inherit from XML").addEventListener("change",()=>show(c));
-    if(!calculated)edit(g,obj,"default","Default value");
+    if(c.kind==="HTMLEditor"){
+      edit(g,obj,"plainText","Use plain text for Nintex",check);
+      node(main,"p","Nintex edits repeated multiline fields as plain text. Choose this setting to keep line breaks and prevent formatting tags appearing in shared records.");
+    }
+    if(c.kind==="CheckBox")pick(g,obj,"default","Default value",["True","False"],"False");
+    else if(c.kind==="Calendar"){
+      // Keep an invalid older default visible for repair rather than blanking it.
+      let value;
+      try{value=iso(String(obj.default??""),c.time)}catch{}
+      if(value===undefined)edit(g,obj,"default","Default value");
+      else input(g,"Default value",value,v=>put(obj,"default",c.time&&v.length===16?v+":00":v),
+        {date:c.time?"datetime-local":"date"});
+    }else if(!calculated&&obj.formula===undefined&&!["rsx-table-rows","FilePostBack","MultiSelect","Picker"].includes(c.kind))edit(g,obj,"default","Default value");
     const flags=group("Validation","checks");
     if(!calculated){
       edit(flags,obj,"required","Always required",check);
@@ -244,6 +372,18 @@ function openSettings(marker,wrapper,view,{controls,outputs,buttons}){
         edit(range,obj,"min","Minimum",numeric);edit(range,obj,"max","Maximum",numeric);
         edit(range,obj,"scale","Decimal places",whole);
       }
+      if(c.kind==="TextBox"){
+        const calc=group("Calculation","stack");
+        input(calc,"Calculate this field",obj.formula!==undefined,on=>{
+          if(on){delete obj.default;obj.formula=""}else delete obj.formula;
+          show(c);
+          main.querySelector("textarea")?.focus();
+        },check);
+        if(obj.formula!==undefined){
+          expression("Formula",obj.formula,v=>obj.formula=v,false,c.name);
+          node(main,"p","The result is read-only and saved with the row. Choose a numeric stored type and decimal places for prices.");
+        }
+      }
       node(main,"h3","Row conditions");
       for(const [key,label] of [["requiredWhen","Required when"],["visibleWhen","Visible when"],["enabledWhen","Enabled when"]]){
         const line=node(main,"div",null,"rule"),rule=obj[key];
@@ -258,7 +398,43 @@ function openSettings(marker,wrapper,view,{controls,outputs,buttons}){
         const choices=controls.find(f=>f.name===rule.field)?.choices;
         input(line,"Value",rule[op],v=>rule[op]=v,op==="atLeast"?numeric:choices?.length?{list:[["","Empty"],...choices]}:{});
       }
-      if(c.kind==="DropDown"){
+      if(c.kind==="FilePostBack"){
+        const storage=group("Store files with a K2 rule","stack");
+        input(storage,"Connect attachment rules",!!obj.storage,on=>{
+          if(on)obj.storage={};else delete obj.storage;
+          show(c);
+        },check);
+        if(obj.storage){
+          const box=group("Controls outside the row");
+          pick(box,obj.storage,"record","Record key",outputs,"Select a Text Box");
+          pick(box,obj.storage,"fileName","File name",outputs,"Select a separate Text Box");
+          pick(box,obj.storage,"upload","Upload button",buttons);
+          pick(box,obj.storage,"download","Download button",buttons);
+          edit(storage,obj.storage,"unlink","Allow removing the row link only",check);
+          node(main,"p","Give each button one synchronous SmartObject action. Upload takes the record key and this File Attachment and returns the stored name. Download takes the key and name and returns a file to this File Attachment. These helper controls can be hidden.");
+          node(main,"p","Save a new record before uploading. Save again to keep the links. Removing a link or a row leaves its files in storage.");
+        }
+      }
+      if(c.kind==="DropDown"&&c.lookup){
+        node(main,"h3","Copy from the selected record");
+        node(main,"p","Selecting a record fills the Text Boxes in this row. Clearing the selection clears those fields. Opening an existing row keeps its saved values.");
+        const targets=controls.filter(f=>f.kind==="TextBox").map(f=>f.name);
+        for(const pair of obj.populate||[]){
+          const line=node(main,"div",null,"rule");
+          pick(line,pair,"property","SmartObject property",c.properties,"Choose a property");
+          pick(line,pair,"target","Row field",targets,"Choose a field");
+          action(line,"Remove",()=>{
+            obj.populate.splice(obj.populate.indexOf(pair),1);
+            if(!obj.populate.length)delete obj.populate;
+            show(c);
+          },"link");
+        }
+        if(c.properties.length&&targets.length)action(main,"+ Copy a property",()=>{
+          (obj.populate??=[]).push({property:"",target:""});show(c);
+        },"secondary");
+        else node(main,"p","Connect a SmartObject list and add a Text Box in the same row.");
+      }
+      if(c.kind==="DropDown"&&!c.lookup){
         const assign=group("Set a value when selection changes");
         input(assign,"Target field",obj.assign?.target,n=>{
           if(n)obj.assign={target:n,values:{}};else delete obj.assign;
@@ -271,19 +447,31 @@ function openSettings(marker,wrapper,view,{controls,outputs,buttons}){
         }
       }
     }
-    action(main,calculated?"Use display only":"Use automatic mapping",()=>{delete fields[c.name];show(c)},"link");
+    action(main,c.simpleComponent?"Clear component mapping":calculated?"Use display only":"Use automatic mapping",()=>{delete fields[c.name];show(c)},"link");
   }
+  const summedFields=new WeakMap();
   function summary(total){
     node(main,"h2","Total");
     const g=group("Destination");
     edit(g,total,"name","Name").addEventListener("input",()=>{nav.querySelector("[aria-current]").textContent=total.name||"New total"});
-    pick(g,total,"output","Write to View field",outputs);
+    if(!nested||total.output)pick(g,total,"output","Write to View field",nested?[]:outputs);
+    if(nested)node(main,"p","Each parent row has its own total. Show it inside the child section.");
     edit(g,total,"show","Show below the header",check);
-    edit(g,total,"integer","Whole number",check);
-    const from=group("Sum these fields","checks");
-    for(const name of names.filter(n=>fields[n]?.product||["System.Double","System.Int32","System.Decimal"].includes(fields[n]?.type)))
-      input(from,name,total.fields.includes(name),v=>{total.fields=v?[...total.fields,name]:total.fields.filter(n=>n!==name)},check);
-    node(main,"p","Choose mapped whole numbers, prices with up to two decimal places, or calculated amounts.");
+    input(g,"Calculation",total.count?"count":"sum",mode=>{
+      if(mode==="count"){
+        summedFields.set(total,total.fields);total.fields=[];total.count=true;
+      }else{
+        total.fields=summedFields.get(total)||[];delete total.count;
+      }
+      show(total);
+    },{list:[["sum","Sum fields"],["count","Count rows"]]});
+    if(!total.count){
+      edit(g,total,"integer","Whole number",check);
+      const from=group("Sum these fields","checks");
+      for(const name of names.filter(n=>fields[n]?.product||["System.Double","System.Int32","System.Decimal"].includes(fields[n]?.type)))
+        input(from,name,total.fields.includes(name),v=>{total.fields=v?[...total.fields,name]:total.fields.filter(n=>n!==name)},check);
+      node(main,"p","Choose mapped whole numbers, prices with up to two decimal places, or calculated amounts.");
+    }else node(main,"p","Counts every row in this section, including rows with blank fields.");
     const notice=group("Threshold and balance");
     edit(notice,total,"above","Show message above",numeric);
     edit(notice,total,"message","Message");
@@ -301,12 +489,24 @@ function openSettings(marker,wrapper,view,{controls,outputs,buttons}){
     };
     item("section","Section");
     node(nav,"h3","Fields");
-    for(const c of controls)item(c,c.name);
+    for(const c of rowInputs)item(c,c.name);
+    if(panels.length)node(nav,"h3","Groups");
+    for(const p of panels)item(p,p.table);
+    if(actions.length)node(nav,"h3","Actions");
+    for(const c of actions)item(c,c.name);
+    node(nav,"h3","Rules");
+    rules.forEach((r,i)=>item(r,(i+1)+". "+(ruleLabels.find(([v])=>v===r.action)?.[1]||"Rule")));
+    action(nav,"+ Add rule",()=>{
+      const r={action:"require",field:names[0],when:""};rules.push(r);show(r);
+    },"link");
     node(nav,"h3","Totals");
     for(const t of totals)item(t,t.name||"New total");
     action(nav,"+ Add total",()=>{const t={name:"",fields:[],show:true};totals.push(t);show(t)},"link");
     if(page==="section")general();
-    else if(controls.includes(page))field(page);
+    else if(panels.includes(page))panelPage(page);
+    else if(rules.includes(page))rulePage(page);
+    else if(actions.includes(page))method(page);
+    else if(rowInputs.includes(page))field(page);
     else summary(page);
     nav.scrollTop=offset;
     main.scrollTop=0;

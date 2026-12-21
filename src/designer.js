@@ -20,6 +20,13 @@
       : Promise.resolve();
   }
 
+  function templateDescendants(table){
+    const selector='.controlwrapper[controltype="Table"]';
+    const inside=Array.from(table.querySelectorAll(".controlwrapper"));
+    const children=inside.filter(el=>el.matches(selector)&&Array.from(el.parentElement.children)
+      .some(c=>c.matches('.controlwrapper[controltype="rsx-table-rows"]')&&!!(c.compareDocumentPosition(el)&4)));
+    return inside.filter(el=>!children.some(t=>t===el||t.contains(el)));
+  }
   /* SETTINGS_EDITOR */
   if (!window.customElements.get("rsx-table-rows")) {
     window.customElements.define("rsx-table-rows", class RepeaterDesign extends K2BaseControl {
@@ -103,13 +110,16 @@
         const wrapper=this.closest('.controlwrapper[controltype="rsx-table-rows"]');
         const cell=wrapper?.closest(".editor-cell");
         if(!cell)return;
+        // Keep the Configure button above this wrapper’s overlay and below K2 dialogs.
+        wrapper.style.isolation="isolate";
         if(!this._header.querySelector("button"))addSettings(this,wrapper);
         const refresh=()=>{
           const items=Array.from(cell.children).filter(e=>e.matches(".controlwrapper"));
           const after=items.slice(items.indexOf(wrapper)+1);
           const table=after.find(e=>e.matches('[controltype="Table"]'));
-          const cells=table?.querySelectorAll(".editor-cell").length||0;
-          const fields=table?.querySelectorAll(".controlwrapper").length||0;
+          const own=selector=>Array.from(table?.querySelectorAll(selector)||[]).filter(el=>el.parentElement.closest('.controlwrapper[controltype="Table"]')===table);
+          const cells=own(".editor-cell").length;
+          const fields=table?templateDescendants(table).filter(el=>el.getAttribute("controltype")!=="Table").length:0;
           const status=this._header.querySelector("small");
           const text=!table?"Drag a Table here from Layout":after.length!==1?
             "Move the other controls inside the table":fields?

@@ -21,7 +21,7 @@
 
 :host .configure {position:relative;z-index:2;border:1px solid #2369a7;border-radius:5px;padding:5px 11px;color:#154b7d;background:white;font:600 13px "Segoe UI",sans-serif;cursor:pointer}
 :host .configure:hover {background:#124e85;color:white}
-:host .settings {box-sizing:border-box;width:min(830px,94vw);height:min(650px,90vh);border:1px solid #bdcddb;border-radius:12px;padding:0;background:white;color:#18334d;box-shadow:0 18px 80px #0d29424d;font:14px/1.4 "Segoe UI",sans-serif;letter-spacing:normal;text-align:left}
+:host .settings {box-sizing:border-box;width:min(890px,94vw);height:min(830px,90vh);border:1px solid #bdcddb;border-radius:12px;padding:0;background:white;color:#18334d;box-shadow:0 18px 80px #0d29424d;font:14px/1.4 "Segoe UI",sans-serif;letter-spacing:normal;text-align:left}
 :host .settings[open] {display:grid;grid-template-rows:auto minmax(0,1fr) auto}
 :host .settings::backdrop {background:#0a203f66}
 :host .settings * {box-sizing:border-box}
@@ -30,7 +30,7 @@
 :host .settings h3 {margin:20px 0 9px;font:600 13px/1.4 "Segoe UI",sans-serif;color:#294969}
 :host .settings .body {display:grid;grid-template-columns:210px minmax(0,1fr);min-height:0}
 :host .settings nav {padding:16px 12px;background:#f3f7fb;border-right:1px solid #d9e4ed;overflow:auto}
-:host .settings section {overflow:auto;padding:20px 24px}
+:host .settings section {overflow:auto;padding:20px 24px;scrollbar-gutter:stable}
 :host .settings nav h3 {color:#536e86;letter-spacing:.09em;text-transform:uppercase;font-size:11px;padding:0 10px}
 :host .settings p,:host .settings .subtle {font:13px/1.5 "Segoe UI",sans-serif;color:#506982;margin:7px 0}
 :host .settings .subtle {margin-left:auto;overflow-wrap:anywhere}
@@ -59,3 +59,12 @@
  :host .settings footer {flex-wrap:wrap}
  :host .settings .error {width:100%}
 }
+
+
+:host .settings .expression {margin:14px 0;padding:14px;border-radius:8px;background:#f4f8fb;border:1px solid #dae5ec}
+:host .settings .expression textarea {box-sizing:border-box;display:block;margin:6px 0;resize:vertical;width:100%;border-radius:5px;border:1px solid #aac0d1;padding:9px;font:14px/1.5 Consolas,monospace;color:#14364f}
+:host .settings .expression .tokens {display:flex;flex-wrap:wrap;gap:5px;margin:10px 0}
+:host .settings .expression .tokens button {padding:4px 8px}
+:host .settings .expression .problem {color:#a13020}
+:host .settings .expression .valid {color:#146746}
+:host .settings .expression .three {margin-top:12px}
