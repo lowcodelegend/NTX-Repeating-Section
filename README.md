@@ -2,22 +2,22 @@
 
 This control adds Nintex Forms for SharePoint style repeating sections to K2. No need to create relational data models for master-detail scenarios.
 
-**Version 1.0.0-rc.12** · [Published releases and downloads](https://github.com/lowcodelegend/NTX-Repeating-Section/releases) · [Compatibility matrix](#compatibility-matrix)
+**Version 1.0.0-rc.13** · [Published releases and downloads](https://github.com/lowcodelegend/NTX-Repeating-Section/releases) · [Compatibility matrix](#compatibility-matrix)
 
 ## Get started
 
-1. For this release candidate, upload `NTX-Repeating-Section-1.0.0-rc.12.zip` in **K2 Management → Custom Controls**. If you have the distribution ZIP, extract the control ZIP first.
+1. For this release candidate, upload `NTX-Repeating-Section-1.0.0-rc.13.zip` in **K2 Management → Custom Controls**. If you have the distribution ZIP, extract the control ZIP first.
 2. In an Item View, select the field that will hold the rows and choose **Change Control → NTX Repeating Section**. Use a long text field with enough room for all the rows.
 3. Add a **Table** inside the section. Drag in the controls for one row, such as Date, Description and Amount. Give each one a unique name.
 4. Click **Configure** to set row limits, required fields, totals and which save buttons should check the rows. Choose **Apply changes**, then save the View.
 
 If you're migrating a Nintex form for SharePoint, the [LowCodeLegend AI K2 skill](https://github.com/lowcodelegend/Nintex-K2-Skill) can help you rebuild a Nintex form in K2 SmartForms and use this control for its repeating sections. Give it the original form definition and a sample item.
 
-## Native multiplication in the working tree
+## Native multiplication in RC13
 
 For a K2 Data Label with a native expression such as `Amount * Qty`, open **Configure → Add total** and tick the label under **Sum these fields**. The control maps the calculation automatically. Either input can be a whole number or decimal. Text Boxes containing numeric values can keep their existing XML types. Each row is rounded to two decimal places before summing.
 
-RC12 still requires a whole number first and a rate second. The changes above are pending deployment.
+For fractional quantities, check that the K2 input accepts decimals. Native labels can show more decimal places than the amount saved in each row.
 
 ## Data Label totals in RC12
 
@@ -66,7 +66,7 @@ Keep the generated rules and use String for the row lookup IDs in **Configure**.
 
 ## Compatibility matrix
 
-This comparison covers **Nintex Forms for SharePoint** and **NTX Repeating Section 1.0.0-rc.12**. Earlier candidates support fewer features. Supported means the specified use is available. Partial means there are restrictions. Requires migration means you need to rebuild the behaviour in K2. A K2 rule or storage service is required where indicated.
+This comparison covers **Nintex Forms for SharePoint** and **NTX Repeating Section 1.0.0-rc.13**. Earlier candidates support fewer features. Supported means the specified use is available. Partial means there are restrictions. Requires migration means you need to rebuild the behaviour in K2. A K2 rule or storage service is required where indicated.
 
 We tested RC11 in private Edge sessions on **K2 5.1022.26349.2**. The demo was upgraded from 1.0.0-rc.6 using the existing control registration. We created a two-row item through K2, edited it in Nintex, then updated it again in K2. Both forms reopened the nested tasks, two people and two different lookup IDs with the same name. Both files stayed on the right rows. A separate expense claim kept all nine fields in each of three rows. RC11 reopened both records for comparison. A clean installation and other K2 builds still need testing.
 
