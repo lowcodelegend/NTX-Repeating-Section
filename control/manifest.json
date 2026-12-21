@@ -60,6 +60,14 @@
     {
       "id": "AttachmentsFailed",
       "displayname": "Attachment upload failed"
+    },
+    {
+      "id": "SharePointUploadBinding",
+      "displayname": "SharePoint upload binding"
+    },
+    {
+      "id": "SharePointDownloadBinding",
+      "displayname": "SharePoint download binding"
     }
   ],
   "properties": [

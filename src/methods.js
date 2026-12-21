@@ -34,13 +34,16 @@ function buttonMethod(button,inputs,output){
 function invokeMethod(id,timeout=25000){
   if(typeof handleEvent!=="function")throw Error("K2 rule execution is unavailable.");
   const task=handleEvent(id,"Control","OnClick");
+  return confirmedMethod(task,timeout);
+}
+function confirmedMethod(task,timeout){
   if(!task||typeof task.then!=="function")throw Error("K2 could not start the rule.");
   return new Promise((resolve,reject)=>{
     const timer=setTimeout(()=>{
       const error=Error("K2 did not confirm the operation. Check the record and reload.");
       error.uncertain=true;reject(error);
     },timeout);
-    task.then(()=>{clearTimeout(timer);resolve()},()=>{clearTimeout(timer);reject(Error("K2 did not complete the rule. Check the record."))});
+    task.then(data=>{clearTimeout(timer);resolve(data)},()=>{clearTimeout(timer);reject(Error("K2 did not complete the rule. Check the record."))});
   });
 }
 

@@ -7,7 +7,7 @@ const {test}=require("node:test");
 const read=path=>fs.readFileSync(__dirname+"/"+path,"utf8");
 const src=read("../control/control-runtime.js");
 const {DOMParser,XMLSerializer}=new JSDOM("").window;
-const RowCodec=new Function("DOMParser","XMLSerializer",["xml-values","expressions","row-logic","row-codec"].map(n=>read("../src/"+n+".js")).join("\n")+";return RowCodec")(DOMParser,XMLSerializer);
+const RowCodec=new Function("DOMParser","XMLSerializer",["xml-values","expressions","attachment-providers","row-logic","row-codec"].map(n=>read("../src/"+n+".js")).join("\n")+";return RowCodec")(DOMParser,XMLSerializer);
 test("K2 Designer event labels fire once and only on the bound control instance",()=>{
  const {document,Event}=new JSDOM("").window;
  const binding=new DOMParser().parseFromString("<Events/>","application/xml");
@@ -756,7 +756,7 @@ test("the original tag, Value and Changed stay available alongside row methods a
  const manifest=JSON.parse(read("../control/manifest.json"));
  assert.equal(manifest.tagName,"rsx-table-rows");assert.equal(manifest.valuePropertyID,"Value");
  assert.deepEqual(manifest.methods.map(m=>m.id),["addRow","validateRows","uploadAttachments"]);
- assert.deepEqual(manifest.events.map(e=>e.id),["Changed","RowAdded","RowRemoved","RowMoved","RowsValid","RowsInvalid","AttachmentsReady","AttachmentsFailed"]);
+ assert.deepEqual(manifest.events.map(e=>e.id),["Changed","RowAdded","RowRemoved","RowMoved","RowsValid","RowsInvalid","AttachmentsReady","AttachmentsFailed","SharePointUploadBinding","SharePointDownloadBinding"]);
  assert.match(src,/Validate\(\)\{/);
  assert.match(src,/execute\(info\)/);
 });
@@ -918,4 +918,44 @@ test("Designer suggests only unambiguous attachment actions for the selected fie
  assert.equal(run(upload+rule("Other","ID","Proof","Name")),undefined);
  assert.equal(run(upload.replace("Synchronous","Asynchronous")),undefined);
  assert.equal(run(upload.replace("Proof","Other field")),undefined);
+});
+
+
+test("SharePoint provider reads directly through scoped K2 actions without mutating the View",async()=>{
+ const xml=new DOMParser().parseFromString("<Events/>","application/xml");
+ const calls=[],file={storage:{provider:"sharepoint",record:"Parent",smartObject:{
+   id:"12345678-1234-1234-1234-123456789abc",name:"Attachments",label:"Attachments"}},id:"upload"};
+ const provider=new Function("formBindingXml","executeEventAction","confirmedMethod","setEditor",
+   read("../src/attachment-providers.js")+";return attachmentProviders.get('sharepoint')")(
+   xml,a=>{
+     calls.push(a);
+     return {c:[{collection:[{fields:{ID:{value:"15"},LinkFilename:{value:"a & b.txt"},FileLeafRef:{value:"file value"}}}]}]};
+   },task=>task,(c,value)=>c.value=value);
+ provider.validate(file.storage);
+ assert.throws(()=>provider.validate({...file.storage,upload:"wrong"}));
+ assert.throws(()=>provider.verify(xml),/SharePoint/);
+ const marker={id:"section"};
+ assert.throws(()=>provider.connect(marker,file),/binding/);
+ for(const op of provider.actions){
+   const event=xml.createElement("Event");
+   event.setAttribute("SourceID","section");event.setAttribute("Type","User");
+   event.innerHTML=`<Name>${op.event}</Name><Handler><Action Type="Execute" ExecutionType="Synchronous" ObjectID="${file.storage.smartObject.id}" Method="bound">
+     <Parameters><Parameter TargetType="ObjectProperty" TargetID="ID"/><Parameter TargetType="ObjectProperty" TargetID="${op.input}"/></Parameters>
+   </Action></Handler>`;
+   xml.documentElement.appendChild(event);
+ }
+ const before=xml.documentElement.outerHTML;
+ const link=provider.connect(marker,file);
+ await assert.rejects(link.upload("0","a & b.txt"),/item ID/);
+ assert.equal(calls.length,0);
+ assert.equal(await link.upload("15","a & b.txt"),"a & b.txt");
+ assert.equal(calls[0].querySelector('[TargetID="FileLeafRef"]').getAttribute("SourceID"),"upload");
+ await link.download("15","a & b.txt");
+ assert.equal(calls[1].querySelector('[TargetID="LinkFilename"] SourceValue').textContent,"a & b.txt");
+ assert.equal(file.value,"file value");
+ await assert.rejects(link.upload("16","a & b.txt"),/confirm/);
+ await assert.rejects(link.download("15","other.txt"),/confirm/);
+ assert.equal(xml.documentElement.outerHTML,before);
+ xml.querySelector("Event").setAttribute("IsEnabled","false");
+ assert.throws(()=>provider.connect(marker,file),/binding/);
 });

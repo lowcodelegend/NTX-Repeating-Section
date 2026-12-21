@@ -108,7 +108,8 @@ function attachRowFiles(c,f,notify){
     b.onclick=fn;return b;
   };
   const text=(input,value)=>value===undefined?String($(input).SFCTextBox("option","text")??"").trim():$(input).SFCTextBox("option","text",value);
-  let record,names,upload,download,job;
+  let record,job;
+  let provider=c.provider;
   const editButton=(title,fn)=>{
     const b=action(title,fn);
     b.dataset.fileEdit="";b.disabled=!!f.reviewing;
@@ -119,17 +120,27 @@ function attachRowFiles(c,f,notify){
   };
   if(cfg){
     record=localControl(root,cfg.record,"TextBox");
-    names=localControl(root,cfg.fileName,"TextBox");
-    if(cfg.upload)upload=buttonMethod(localControl(root,cfg.upload,"Button"),[record.id,c.id],names.id);
-    if(cfg.download)download=buttonMethod(localControl(root,cfg.download,"Button"),[record.id,names.id],c.id);
-    if(upload)root.append(editButton("Attach file",()=>run()));
+    if(!provider){
+      const names=localControl(root,cfg.fileName,"TextBox");
+      const upload=cfg.upload&&buttonMethod(localControl(root,cfg.upload,"Button"),[record.id,c.id],names.id);
+      const download=cfg.download&&buttonMethod(localControl(root,cfg.download,"Button"),[record.id,names.id],c.id);
+      provider={
+        upload:upload&&async function(){
+          text(names,"");await invokeMethod(upload.id,90000);return text(names);
+        },
+        download:download&&async function(key,name){
+          text(names,name);await invokeMethod(download.id,90000);
+        }
+      };
+    }
+    if(provider.upload)root.append(editButton("Attach file",()=>run()));
   }
   root.append(message);
   function paint(){
     items.replaceChildren();
     for(const name of f.files){
       const li=node("li");
-      if(download)li.append(action(name,()=>run(name)));else li.textContent=name;
+      if(provider?.download)li.append(action(name,()=>run(name)));else li.textContent=name;
       if(cfg?.unlink){
         const detach=editButton("Unlink",()=>{
           if(job||f.reviewing||!window.confirm("Remove the link to "+name+" from this row? The stored file will remain."))return;
@@ -219,10 +230,10 @@ function attachRowFiles(c,f,notify){
     fileJobs.set(source,work);
     f.pending=true;root.setAttribute("aria-busy","true");
     try{
-      if(!defer){setEditor(c,"");text(names,existing||"")}
+      if(!defer)setEditor(c,"");
       if(existing){
         message.textContent="Retrieving file…";
-        await invokeMethod(download.id,90000);
+        await provider.download(key,existing);
         active(work);
         if(source.get_fileName()!==existing||!readEditor(c))throw Error("K2 could not retrieve this file.");
         c.el.click();
@@ -250,9 +261,9 @@ function attachRowFiles(c,f,notify){
         }
         active(work);
         if(source.get_fileName()!==name)throw Error("The staged file name changed.");
-        await invokeMethod(upload.id,90000);
+        const stored=await provider.upload(key,name);
         active(work);
-        if(text(names)!==name)throw Error("Check the stored file name. No link was added.");
+        if(stored!==name)throw Error("Check the stored file name. No link was added.");
         if(staged){queued.shift();if(!queued.length)boundKey=null}
         f.files.push(name);paint();
         message.textContent="File stored. Save to keep the row link.";

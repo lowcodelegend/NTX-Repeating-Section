@@ -34,6 +34,10 @@ function mount(marker,codec,notify,layout=null) {
   const resolving=[];
   const local=bindings.filter(n=>ids.has(attr(n,"SourceID"))&&!controls.some(c=>c.id===attr(n,"SourceID")&&c.kind==="Picture"));
   codec.configure(controls,layout?.groups);
+  for(const c of controls)if(c.storage?.provider){
+    if(marker._nested)throw Error("Use attachment providers on the outer section.");
+    c.provider=attachmentProviders.get(c.storage.provider).connect(marker,c);
+  }
   if(marker._nested&&controls.some(c=>c.storage?.defer))throw Error("Use deferred uploads on the outer section only.");
   const methods=rowMethods(controls,local,codec);
   const others=local.filter(ev=>!methods.some(m=>m.event===ev));

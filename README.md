@@ -2,11 +2,11 @@
 
 This control adds Nintex Forms for SharePoint style repeating sections to K2. No need to create relational data models for master-detail scenarios.
 
-**Version 1.0.0-rc.14** · [Published releases and downloads](https://github.com/lowcodelegend/NTX-Repeating-Section/releases) · [Compatibility matrix](#compatibility-matrix)
+**Version 1.0.0-rc.15** · [Published releases and downloads](https://github.com/lowcodelegend/NTX-Repeating-Section/releases) · [Compatibility matrix](#compatibility-matrix)
 
 ## Get started
 
-1. For this release candidate, upload `NTX-Repeating-Section-1.0.0-rc.14.zip` in **K2 Management → Custom Controls**. If you have the distribution ZIP, extract the control ZIP first.
+1. For this release candidate, upload `NTX-Repeating-Section-1.0.0-rc.15.zip` in **K2 Management → Custom Controls**. If you have the distribution ZIP, extract the control ZIP first.
 2. In an Item View, select the field that will hold the rows and choose **Change Control → NTX Repeating Section**. Use a long text field with enough room for all the rows.
 3. Add a **Table** inside the section. Drag in the controls for one row, such as Date, Description and Amount. Give each one a unique name.
 4. Click **Configure** to set row limits, required fields, totals and which save buttons should check the rows. Choose **Apply changes**, then save the View.
@@ -36,7 +36,18 @@ RC11 adds nested sections, linked lookups, more native K2 controls and new rules
 - **Add a child section.** Drop another section and its own Table into a parent cell. Configure each section separately. Put save checks on the outer section and display child totals inside the child section.
 - **Group related fields.** Add a second Table inside the template. Under **Groups**, add a heading and choose whether to show a border. A rule can hide the whole group when it doesn't apply.
 
-### Row attachments
+### SharePoint row attachments in RC15
+
+1. Add a **File Attachment** to the row. Place a Text Box for the SharePoint list item ID outside the section in the same View.
+2. Open **Configure**, select your file field and choose **Use SharePoint attachments**. For an existing mapping, set **Storage provider** to **SharePoint list**.
+3. Search for the list name, choose its **Attachments** SmartObject and select the ID Text Box under **Record key**. The provider checks for the standard **Add Attachment** and **Get Attachment** methods. Use the ID of the item in that same list.
+4. To queue files on a new item, enable **Allow file selection before the first save** and follow the save steps below. Apply changes and save the View.
+
+Designer adds two K2 method bindings to the section. Leave these generated rules enabled. The control executes the bound methods directly through SmartForms. No upload or download buttons or filename Text Box are needed. Test these bindings when upgrading K2 or moving a View between environments.
+
+Use one SharePoint attachment store per outer section and unique filenames across the item. The XML contains semicolon-separated filenames. Removing a link leaves the file on the item. SQL and SmartBox providers are not included.
+
+### Existing K2 button rules
 
 Add a File Attachment to the row. Outside the section, put two Text Boxes for the record key and the returned file name, plus two K2 Buttons. Give each button one synchronous SmartObject action.
 
@@ -45,11 +56,11 @@ Add a File Attachment to the row. Outside the section, put two Text Boxes for th
 | Upload | Record key and row File Attachment | Stored name to the file name Text Box |
 | Download | Record key and file name | File to the row File Attachment |
 
-In **Configure → your file field**, choose **Use detected attachment rules** if offered. Otherwise choose **Connect attachment rules** and select the controls above. Helper buttons and the file name field can be hidden. Use unique filenames without semicolons. On existing records, upload uses the current record key. Save the record to keep the links. Unlinking a file leaves it in storage.
+In **Configure → your file field**, choose **Use detected attachment rules** if offered. Otherwise select **K2 button rules** under **Storage provider** and select the controls above. Helper buttons and the file name field can be hidden. Use unique filenames without semicolons. On existing records, upload uses the current record key. Save the record to keep the links. Unlinking a file leaves it in storage.
 
-#### Select files before the first save in RC14
+### Select files before the first save
 
-RC14 adds **Allow file selection before the first save** to upload-enabled fields in the outer section. To use it, leave the record key empty on a new form and configure these K2 rules.
+Choose **Allow file selection before the first save** on upload-enabled fields in the outer section. To use it, leave the record key empty on a new form and configure these K2 rules.
 
 1. Validate the section, create the parent record and return its ID to the record key Text Box. Keep the View open and leave the repeater value in place.
 2. After Create succeeds, run **Upload pending attachments** on the section. Changing the key alone never starts an upload.
@@ -62,7 +73,7 @@ Files waiting for upload live in the open page. Removing a pending file or row, 
 
 To require a row field, select the template control in a K2 View or Form validation rule. K2 checks each row and highlights the fields that need attention. A Text Box can also use a K2 validation pattern. Keep the section's save buttons configured for checks such as numeric limits and duplicate values. Form-level save actions need separate checks for those limits. Conditional validation group entries are not supported.
 
-For a form with several submit paths, test each path. The candidate introduces [K2 control methods and events](https://help.nintex.com/en-US/nintexautomation/userguide/current/Content/Create/K2Designer/Controls/CustomControl/CustomControls.htm). After installing it, try **Validate rows** and put the save action under **Rows passed validation**. For several sections, check each one before saving. **Add a row** follows the same permissions and limits as the visible button. For feedback when a row needs attention, use **Rows failed validation**. The row and validation commands were tested through saved K2 rules. Deferred attachment rules still need verification on an installed build.
+For a form with several submit paths, test each path. The candidate introduces [K2 control methods and events](https://help.nintex.com/en-US/nintexautomation/userguide/current/Content/Create/K2Designer/Controls/CustomControl/CustomControls.htm). After installing it, try **Validate rows** and put the save action under **Rows passed validation**. For several sections, check each one before saving. **Add a row** follows the same permissions and limits as the visible button. For feedback when a row needs attention, use **Rows failed validation**. The row and validation commands were tested through saved K2 rules. The SharePoint provider also uses the SmartForms runtime action API.
 
 ## Linked dropdowns
 
@@ -77,7 +88,7 @@ Keep the generated rules and use String for the row lookup IDs in **Configure**.
 
 ## Compatibility matrix
 
-This comparison covers **Nintex Forms for SharePoint** and **NTX Repeating Section 1.0.0-rc.14**. Earlier candidates support fewer features. Supported means the specified use is available. Partial means there are restrictions. Requires migration means you need to rebuild the behaviour in K2. A K2 rule or storage service is required where indicated.
+This comparison covers **Nintex Forms for SharePoint** and **NTX Repeating Section 1.0.0-rc.15**. Earlier candidates support fewer features. Supported means the specified use is available. Partial means there are restrictions. Requires migration means you need to rebuild the behaviour in K2. A K2 rule or storage service is required where indicated.
 
 We tested RC11 in private Edge sessions on **K2 5.1022.26349.2**. The demo was upgraded from 1.0.0-rc.6 using the existing control registration. We created a two-row item through K2, edited it in Nintex, then updated it again in K2. Both forms reopened the nested tasks, two people and two different lookup IDs with the same name. Both files stayed on the right rows. A separate expense claim kept all nine fields in each of three rows. RC11 reopened both records for comparison. A clean installation and other K2 builds still need testing.
 
@@ -103,7 +114,7 @@ We tested RC11 in private Edge sessions on **K2 5.1022.26349.2**. The demo was u
 | Image | Supported | Static Picture from the row template, including its alternative text |
 | Hyperlink | Partial | Use a read-only K2 Hyperlink in the Table with fixed text and a fixed HTTP or HTTPS address. |
 | Rich text | Partial | Basic formatting and lists in K2. Choose plain text for a [shared Nintex multiline field](https://help.nintex.com/en-US/nintex2019/5.1.1/sp2019/Forms/Controls/Controls.RepeatingSection.htm). |
-| Attachments per row | Partial | RC14 supports deferred selection with K2 rules. Unlinking leaves the file in storage. |
+| Attachments per row | Partial | Select a SharePoint Attachments SmartObject or use K2 button rules. Deferred uploads require a create and update sequence. Unlinking keeps the stored file. |
 | SQL request | Partial | Connect a SmartObject list or call a mapped method through a K2 Button |
 | Web request | Partial | Use a SmartObject that exposes the service. Direct HTTP calls are outside the control. |
 | Panel | Partial | Add another Table inside the row. Give it a heading and use rules to show, disable or highlight the group. |

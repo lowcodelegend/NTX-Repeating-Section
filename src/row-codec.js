@@ -139,8 +139,19 @@ class RowCodec {
       source.populate=col.populate;
     }
     const fileBindings=new Set();
+    let providerStorage;
     for(const col of this.columns)if("storage" in col){
       const source=controls.find(c=>c.name===col.name),opt=col.storage;
+      if(opt?.provider){
+        const provider=attachmentProviders.get(opt.provider);
+        if(!provider||source.kind!=="FilePostBack"||col.type!=="System.String"||col.default)
+          throw Error("Check the attachment provider on "+col.name+".");
+        provider.validate(opt);
+        if(providerStorage&&(opt.provider!==providerStorage.provider||opt.smartObject.id!==providerStorage.smartObject.id||opt.record!==providerStorage.record))
+          throw Error("Use one attachment store and parent key per section.");
+        providerStorage=source.storage=opt;
+        continue;
+      }
       const names=[opt?.upload,opt?.download].filter(Boolean);
       if(source.kind!=="FilePostBack"||!opt||typeof opt!=="object"||!names.length||
          [opt.record,opt.fileName,...names].some(n=>typeof n!=="string"||!n.trim())||

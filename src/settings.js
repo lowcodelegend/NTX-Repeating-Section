@@ -191,6 +191,10 @@ function openSettings(marker,wrapper,view,{controls,outputs,buttons,viewNames=ou
       for(const col of codec.columns||[])if(col.storage){
         if(nested&&col.storage.defer)throw Error("Use deferred uploads on the outer section only.");
         const {record,fileName,upload,download}=col.storage;
+        if(col.storage.provider){
+          if(nested||!outputs.includes(record))throw Error("Choose an item ID Text Box outside the outer section.");
+          continue;
+        }
         if(![record,fileName].every(n=>outputs.includes(n))||[upload,download].some(n=>n&&(!buttons.includes(n)||saves.has(n))))
           throw Error("Use separate storage buttons and Text Boxes outside the section.");
       }
@@ -198,7 +202,9 @@ function openSettings(marker,wrapper,view,{controls,outputs,buttons,viewNames=ou
       for(const total of totals)for(const key of ["output","limit"])
         if(total[key]&&!outputs.includes(total[key]))throw Error("Check the host field for "+total.name);
       for(const name of saves)if(!buttons.includes(name))throw Error("Check the save button named "+name);
-      applySettings(view,wrapper,[["RowSchema",original,schema],["SaveButtons",originalButtons,[...saves].join("; ")]]);
+      const apply=()=>applySettings(view,wrapper,[["RowSchema",original,schema],["SaveButtons",originalButtons,[...saves].join("; ")]]);
+      if(view.viewDefinitionXML&&controls.some(c=>c.kind==="FilePostBack"))applyAttachmentBindings(view,wrapper,controls,fields,apply);
+      else apply();
       sync();
       dialog.close();
     }catch(err){error.textContent=err.message}
@@ -333,7 +339,7 @@ function openSettings(marker,wrapper,view,{controls,outputs,buttons,viewNames=ou
       MultiSelect:"SmartObject choices store both the ID and the display text.",
       "rsx-table-rows":"Open Configure on the inner section to change its columns and rules.",
       HTMLEditor:"Use basic formatting and lists. Content with other formatting opens read-only.",
-      FilePostBack:"Rows store filenames. Connect a K2 upload rule to enable file selection."
+      FilePostBack:"Rows store filenames. Choose a storage provider to enable file selection."
     };
     node(main,"p",hints[c.kind]||c.kind+" · "+c.inferred.slice(7));
     const label=c.kind==="DataLabel",calculated=label&&!!fields[c.name]?.product;
@@ -350,12 +356,17 @@ function openSettings(marker,wrapper,view,{controls,outputs,buttons,viewNames=ou
       }
     }
     if(c.kind==="FilePostBack"&&!fields[c.name]?.storage){
+      if(!nested)action(main,"Use SharePoint attachments",()=>{
+        const old=fields[c.name];
+        fields[c.name]={...infer(c),...(typeof old==="string"?{key:old}:old),storage:{provider:"sharepoint"}};
+        show(c);
+      },"secondary");
       if(c.attachmentRules)action(main,"Use detected attachment rules",()=>{
         const old=fields[c.name];
         fields[c.name]={...infer(c),...(typeof old==="string"?{key:old}:old),storage:{...c.attachmentRules}};
         show(c);
       },"secondary");
-      else node(main,"p","Add a button outside the section with one synchronous SmartObject action. Map the record key and this File Attachment to the method, then return the stored name to a separate Text Box.");
+      else node(main,"p","For K2 button rules, add a button outside the section with one synchronous SmartObject action. Map the record key and this File Attachment to the method, then return the stored name to a separate Text Box.");
     }
     if(!Object.hasOwn(fields,c.name)){
       const g=group(label?"Display only":"Automatic mapping");
@@ -450,26 +461,38 @@ function openSettings(marker,wrapper,view,{controls,outputs,buttons,viewNames=ou
         input(line,"Value",rule[op],v=>rule[op]=v,op==="atLeast"?numeric:choices?.length?{list:[["","Empty"],...choices]}:{});
       }
       if(c.kind==="FilePostBack"){
-        const storage=group("Store files with a K2 rule","stack");
-        input(storage,"Connect attachment rules",!!obj.storage,on=>{
+        const storage=group("Attachment storage","stack");
+        const direct=!!obj.storage?.provider;
+        if(!nested)input(storage,"Storage provider",obj.storage?(direct?obj.storage.provider:"rules"):"",choice=>{
+          if(!choice)delete obj.storage;
+          else obj.storage=choice==="rules"?{...c.attachmentRules}:{provider:choice};
+          show(c);
+        },{list:[["","Names only"],["sharepoint","SharePoint list"],["rules","K2 button rules"]]});
+        else input(storage,"Connect attachment rules",!!obj.storage,on=>{
           if(on)obj.storage={...c.attachmentRules};else delete obj.storage;
           show(c);
         },check);
         if(obj.storage){
+          if(direct){
+            attachmentPicker(obj.storage,{node,action,input,main,view});
+            node(main,"p","Apply adds two method bindings to this View. Save the View to activate them. No helper buttons are needed.");
+          }
           const box=group("Controls outside the row");
           pick(box,obj.storage,"record","Record key",outputs,"Select a Text Box");
-          pick(box,obj.storage,"fileName","File name",outputs,"Select a separate Text Box");
-          pick(box,obj.storage,"upload","Upload button",buttons).addEventListener("change",()=>{
-            if(!obj.storage.upload)delete obj.storage.defer;
-            show(c);
-          });
-          pick(box,obj.storage,"download","Download button",buttons);
-          if(!nested&&obj.storage.upload){
+          if(!direct){
+            pick(box,obj.storage,"fileName","File name",outputs,"Select a separate Text Box");
+            pick(box,obj.storage,"upload","Upload button",buttons).addEventListener("change",()=>{
+              if(!obj.storage.upload)delete obj.storage.defer;
+              show(c);
+            });
+            pick(box,obj.storage,"download","Download button",buttons);
+          }
+          if(!nested&&(direct||obj.storage.upload)){
             edit(storage,obj.storage,"defer","Allow file selection before the first save",check).addEventListener("change",()=>show(c));
             if(obj.storage.defer)node(main,"p","On Create, return the ID to the record key and run Upload pending attachments. On Attachments ready, update the row XML before closing. Keep this View open until the update finishes.");
           }
           edit(storage,obj.storage,"unlink","Allow removing the row link only",check);
-          node(main,"p","Give each button one synchronous SmartObject action. Upload takes the record key and this File Attachment and returns the stored name. Download takes the key and name and returns a file to this File Attachment. These helper controls can be hidden.");
+          if(!direct)node(main,"p","Give each button one synchronous SmartObject action. Upload takes the record key and this File Attachment and returns the stored name. Download takes the key and name and returns a file to this File Attachment. These helper controls can be hidden.");
           if(!obj.storage.defer)node(main,"p","Save a new record before uploading. Save again to keep the links.");
           node(main,"p","Removing a link or a row leaves its files in storage.");
         }
