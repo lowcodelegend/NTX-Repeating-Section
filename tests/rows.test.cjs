@@ -863,7 +863,7 @@ test("queued attachments follow row order, retry only failed files and never cro
    raiseSectionEvent:(_,name)=>events.push(name)};
  const {attach,upload}=new Function(...Object.keys(deps),read("../src/sections.js")+read("../src/row-content.js")+
    ";return {attach:attachRowFiles,upload:uploadPendingFiles}")(...Object.values(deps));
- const source={get_fileName:()=>staged},host=scope.appendChild(node("div"));
+ const source={get_fileName:()=>staged,_isDenied:ext=>ext.toLowerCase()==="exe",_invalidMediaTypeFilter:ext=>ext==="zip"},host=scope.appendChild(node("div"));
  const section={rows:new Set(),host,sync(){}};
  const marker={_rows:section,isConnected:true,IsEnabled:true,Validate:()=>true,_status:node("span")};
  const field=()=>{
@@ -874,7 +874,17 @@ test("queued attachments follow row order, retry only failed files and never cro
  };
  const a=field(),b=field();
  const pick=async(f,name)=>{selected=name;f.el.querySelector(":scope > button[data-file-edit]").click();await Promise.resolve()};
- await pick(a,"second.txt");await pick(b,"first.txt");await pick(a,"FIRST.txt");
+ for(const name of ["blocked.EXE","blocked.zip","missing"]){
+   await pick(a,name);
+   const alert=a.el.querySelector('[role="alert"]').textContent;
+   assert.ok(alert.includes(name)&&alert.includes("not attached"));
+   assert.equal(a.queued.length,0);assert.equal(staged,undefined);
+ }
+ controls.ID.value="10";await pick(a,"blocked.exe");
+ assert.equal(staged,"");assert.deepEqual(calls,[]);
+ assert.match(a.el.querySelector('[role="alert"]').textContent,/does not allow/);
+ controls.ID.value="";staged=undefined;
+ await pick(a,"second.txt");assert.equal(a.el.querySelector('[role="alert"]').textContent,"");await pick(b,"first.txt");await pick(a,"FIRST.txt");
  assert.equal(a.queued.length,1);assert.equal(a.read(),"");assert.equal(staged,undefined);
  await upload(marker);assert.deepEqual(calls,[]);assert.equal(events.at(-1),"AttachmentsFailed");
  host.prepend(host.lastElementChild);controls.ID.value="10";

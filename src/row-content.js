@@ -89,6 +89,23 @@ function fileNames(value){
 // A real template File Attachment stages the upload through K2. No file
 // contents, paths or temporary K2 tokens go into the repeating value.
 const fileJobs=new WeakMap(),linkedFiles=new WeakMap();
+// Deferred files do not reach the native change handler until after Create.
+// Check its policy now, without mutating K2's shared file or error state.
+function checkFileSelection(source,file){
+  const dot=file.name.lastIndexOf(".");
+  const ext=dot<0?"":file.name.slice(dot+1);
+  const reject=reason=>{throw Error(file.name+" was not attached. "+reason)};
+  if(!ext)reject("Choose a file with an extension.");
+  let blocked;
+  try{
+    blocked=source._isDenied?.(ext)||source._invalidMediaTypeFilter?.(ext);
+  }catch{
+    reject("K2 could not check this extension. Choose another file.");
+  }
+  if(blocked)reject("K2 does not allow ."+ext+" files. Choose a different file type.");
+  if(source._invalidRestrictedFileSize?.(file.size))reject("The file exceeds the K2 size limit. Choose a smaller file.");
+}
+
 function attachRowFiles(c,f,notify){
   const cfg=c.storage,root=f.el,items=node("ul"),message=node("small");
   items.style.cssText="margin:0;list-style:none;padding:0;overflow-wrap:anywhere";
@@ -135,7 +152,10 @@ function attachRowFiles(c,f,notify){
     }
     if(provider.upload)root.append(editButton("Attach file",()=>run()));
   }
-  root.append(message);
+  const warning=node("div");
+  warning.setAttribute("role","alert");
+  warning.style.cssText="color:#a31b15;background:#fff1ef;font-weight:600;overflow-wrap:anywhere";
+  root.append(message,warning);
   function paint(){
     items.replaceChildren();
     for(const name of f.files){
@@ -191,6 +211,7 @@ function attachRowFiles(c,f,notify){
           if(file.name.trim()!==file.name)throw Error("Remove spaces at the start and end of the file name.");
           if(fileNames(file.name).length!==1||Array.from(fields).some(field=>field.files.some(n=>n.toLowerCase()===key)||field.queued.some(q=>q.name.toLowerCase()===key)))
             throw Error("Choose a unique file name without semicolons.");
+          checkFileSelection(source,file);
           if(work.defer){
             e.stopImmediatePropagation();e.preventDefault();input.value="";
             queued.push(file);paint();
@@ -226,6 +247,7 @@ function attachRowFiles(c,f,notify){
     if(!key&&!defer){message.textContent="Save the record and load its ID first.";return}
     if(fileJobs.get(source)?.uncertain){message.textContent="Reload before using this file field again.";return}
     if(fileJobs.has(source)){message.textContent="Finish the current file operation first.";return}
+    warning.textContent="";
     const work=job={key,defer,staged};
     fileJobs.set(source,work);
     f.pending=true;root.setAttribute("aria-busy","true");
@@ -244,6 +266,7 @@ function attachRowFiles(c,f,notify){
         if(!name){message.textContent="";return}
         if(defer){message.textContent="Keep this page open until the record and files are saved.";return}
         if(staged){
+          checkFileSelection(source,staged);
           // Replay through the native K2 input so K2 still validates and stages the file.
           const input=document.getElementById(c.id+"_file-inputId");
           if(!input||source._isControlChangeAllowed?.()===false)throw Error("K2 file selection is unavailable.");
@@ -254,9 +277,11 @@ function attachRowFiles(c,f,notify){
         }
         message.textContent="Uploading "+name+"…";
         const start=Date.now();
-        while(!readEditor(c)){
+        while(true){
           active(work);
-          if(source._errorStateInfo?.hasError||Date.now()-start>90000)throw Error("K2 could not stage this file.");
+          if(source._errorStateInfo?.hasError)throw Error(name+" was not attached. K2 rejected the upload. Check the file type and size.");
+          if(readEditor(c))break;
+          if(Date.now()-start>90000)throw Error(name+" was not attached. K2 timed out during upload.");
           await new Promise(ok=>setTimeout(ok,100));
         }
         active(work);
@@ -270,7 +295,8 @@ function attachRowFiles(c,f,notify){
       }
     }catch(error){
       work.uncertain=!!error.uncertain;
-      message.textContent=error.message;
+      message.textContent="";
+      warning.textContent=error.message;
       if(staged)throw error;
     }finally{
       work.cancel?.();
