@@ -160,7 +160,13 @@ function attachRowFiles(c,f,notify){
     items.replaceChildren();
     for(const name of f.files){
       const li=node("li");
-      if(provider?.download)li.append(action(name,()=>run(name)));else li.textContent=name;
+      if(provider?.download){
+        const download=action(name,()=>run(name));
+        download.className="ntx-attachment-download";
+        download.setAttribute("aria-label","Download "+name);
+        download.style.cssText="font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;text-decoration:underline;cursor:pointer;overflow-wrap:anywhere";
+        li.append(download);
+      }else li.textContent=name;
       if(cfg?.unlink){
         const detach=editButton("Unlink",()=>{
           if(job||f.reviewing||!window.confirm("Remove the link to "+name+" from this row? The stored file will remain."))return;

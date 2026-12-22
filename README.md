@@ -2,11 +2,11 @@
 
 This control adds Nintex Forms for SharePoint style repeating sections to K2. No need to create relational data models for master-detail scenarios.
 
-**Version 1.0.0-rc.18** · [Published releases and downloads](https://github.com/lowcodelegend/NTX-Repeating-Section/releases) · [Compatibility matrix](#compatibility-matrix)
+**Version 1.0.0-rc.19** · [Published releases and downloads](https://github.com/lowcodelegend/NTX-Repeating-Section/releases) · [Compatibility matrix](#compatibility-matrix)
 
 ## Get started
 
-1. For this release candidate, upload `NTX-Repeating-Section-1.0.0-rc.18.zip` in **K2 Management → Custom Controls**. If you have the distribution ZIP, extract the control ZIP first.
+1. For this release candidate, upload `NTX-Repeating-Section-1.0.0-rc.19.zip` in **K2 Management → Custom Controls**. If you have the distribution ZIP, extract the control ZIP first.
 2. In an Item View, select the field that will hold the rows and choose **Change Control → NTX Repeating Section**. Use a long text field with enough room for all the rows.
 3. Add a **Table** inside the section. Drag in the controls for one row, such as Date, Description and Amount. Give each one a unique name.
 4. Click **Configure** to set row limits, required fields, totals and which save buttons should check the rows. Choose **Apply changes**, then save the View.
@@ -88,7 +88,7 @@ Keep the generated rules and use String for the row lookup IDs in **Configure**.
 
 ## Compatibility matrix
 
-This comparison covers **Nintex Forms for SharePoint** and **NTX Repeating Section 1.0.0-rc.18**. Earlier candidates support fewer features. Supported means the specified use is available. Partial means there are restrictions. Requires migration means you need to rebuild the behaviour in K2. A K2 rule or storage service is required where indicated.
+This comparison covers **Nintex Forms for SharePoint** and **NTX Repeating Section 1.0.0-rc.19**. Earlier candidates support fewer features. Supported means the specified use is available. Partial means there are restrictions. Requires migration means you need to rebuild the behaviour in K2. A K2 rule or storage service is required where indicated.
 
 We tested RC11 in private Edge sessions on **K2 5.1022.26349.2**. The demo was upgraded from 1.0.0-rc.6 using the existing control registration. We created a two-row item through K2, edited it in Nintex, then updated it again in K2. Both forms reopened the nested tasks, two people and two different lookup IDs with the same name. Both files stayed on the right rows. A separate expense claim kept all nine fields in each of three rows. RC11 reopened both records for comparison. A clean installation and other K2 builds still need testing.
 
